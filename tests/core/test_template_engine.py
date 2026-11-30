@@ -237,7 +237,7 @@ class TestFrontmatterRoundTrip:
 
 @pytest.mark.unit
 class TestWorkspaceTemplateIsUntrusted:
-    """A workspace HUNT_TEMPLATE.j2 travels with shared repos; it is data, not code (ATHF-3)."""
+    """A workspace HUNT_TEMPLATE.j2 travels with shared repos; it is data, not code."""
 
     PAYLOADS = [
         "{{ cycler.__init__.__globals__.os.system('touch PWNED') }}",

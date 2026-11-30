@@ -113,10 +113,25 @@ export function listPRCommentsSince(repo: string, prNumber: number, since: strin
   }
 }
 
-export function getPRBranch(repo: string, prNumber: number): string {
+export function getPRHead(repo: string, prNumber: number): { ref: string; sha: string; repoFullName: string } {
   const raw = execFileSync('gh', [
     'api', `repos/${repo}/pulls/${prNumber}`,
-    '--jq', '.head.ref',
+    '--jq', '{ref: .head.ref, sha: .head.sha, repoFullName: (.head.repo.full_name // "")}',
   ], { encoding: 'utf-8' });
-  return raw.trim();
+  return JSON.parse(raw);
+}
+
+/** The fields of an issue that become the agent's task, for change detection. */
+export function issueRevision(issue: Pick<Issue, 'title' | 'body'>): string {
+  return JSON.stringify([issue.title ?? '', issue.body ?? '']);
+}
+
+export function getIssue(repo: string, issueNumber: number): Issue {
+  const raw = execFileSync('gh', [
+    'issue', 'view', String(issueNumber),
+    '--repo', repo,
+    '--json', 'number,title,body,labels,author',
+  ], { encoding: 'utf-8' });
+  const issue = JSON.parse(raw);
+  return { ...issue, user: issue.author ?? { login: 'unknown' } };
 }

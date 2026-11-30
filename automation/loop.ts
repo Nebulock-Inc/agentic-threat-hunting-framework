@@ -7,7 +7,8 @@ import {
   partitionTrustedComments,
   postComment,
   listPRCommentsSince,
-  getPRBranch,
+  getIssue,
+  issueRevision,
 } from './github.ts';
 import { classifyIssue } from './classifier.ts';
 import { implement, implementFeedback } from './implementer.ts';
@@ -74,6 +75,22 @@ async function runCycle(config: ReturnType<typeof loadConfig>): Promise<void> {
       continue;
     }
 
+    // The agent works from the text that was gated and classified. If the
+    // issue changed in the meantime, skip and let the next cycle re-gate it.
+    if (!dryRun) {
+      let current;
+      try {
+        current = getIssue(config.repo, issue.number);
+      } catch (err) {
+        console.error(`  #${issue.number}: could not re-fetch issue — skip`, err);
+        continue;
+      }
+      if (issueRevision(current) !== issueRevision(issue)) {
+        console.log(`  #${issue.number}: changed after classification — skip this cycle`);
+        continue;
+      }
+    }
+
     if (!dryRun) {
       state.issues[issue.number] = { status: 'implementing', processedAt: now };
       saveState(state);
@@ -131,8 +148,7 @@ async function runCycle(config: ReturnType<typeof loadConfig>): Promise<void> {
     console.log(`  PR #${prNumber}: ${trusted.length} new comment(s) — implementing feedback...`);
 
     try {
-      const branch = getPRBranch(config.repo, prNumber);
-      implementFeedback(prNumber, branch, trusted, config, dryRun);
+      implementFeedback(prNumber, trusted, config, dryRun);
       if (!dryRun) {
         prState.lastCheckedAt = now;
         prState.lastCommentId = Math.max(...newComments.map(c => c.id));

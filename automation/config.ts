@@ -11,6 +11,14 @@ export interface Config {
   requireCollaborator?: boolean;
   readinessCriteria: string[];
   draftCommentTemplate: string;
+  /** Docker image for the sandboxed worker (default athf-automation-worker:local). */
+  workerImage?: string;
+  /** Internal Docker network the worker joins (default athf-worker-net). */
+  workerNetwork?: string;
+  /** Paths the worker may not change; a trailing '/' means a directory prefix. */
+  protectedPaths?: string[];
+  /** Upper bound on commits accepted from one worker run (default 20). */
+  maxCommits?: number;
 }
 
 const __dir = getScriptDir(import.meta.url);

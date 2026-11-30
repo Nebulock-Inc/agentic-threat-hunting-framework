@@ -8,7 +8,7 @@ const perm = (role_name: string, push: boolean | undefined, permission = role_na
   user: { login: 'x', permissions: push === undefined ? undefined : { push } },
 });
 
-describe('hasWriteAccess (ATHF-3 issue author gate)', () => {
+describe('hasWriteAccess (issue author gate)', () => {
   test.each([
     ['admin', true],
     ['maintain', true],
@@ -47,7 +47,7 @@ describe('hasWriteAccess (ATHF-3 issue author gate)', () => {
   );
 });
 
-describe('partitionTrustedComments (ATHF-3 PR review comment gate)', () => {
+describe('partitionTrustedComments (PR review comment gate)', () => {
   const c = (id: number, login: unknown): PRComment =>
     ({ id, body: `b${id}`, user: { login }, created_at: '' }) as unknown as PRComment;
 
