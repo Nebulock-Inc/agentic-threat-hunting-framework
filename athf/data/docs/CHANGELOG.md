@@ -5,7 +5,10 @@ All notable changes to the Agentic Threat Hunting Framework (ATHF) will be docum
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.24.1] - 2026-11-30
+## [0.25.0] - 2026-11-30
+
+### Added
+- **Hunt metrics gap tracking.** Hunts carry six metrics fields: `technology_domain`, `hunt_type`, `data_sources_available`, and once `status: completed`, `completed_date`, `output_type` and `output_criticality`. `athf hunt new` writes all six (`--technology-domain`, `--data-sources-available`). The new `athf hunt scorecard gaps` command reports missing or out-of-vocabulary values across a portfolio as a table, JSON or CSV for backfilling. `--strict` and `--min-completion` make it usable as a CI gate. Existing hunts still validate; missing fields are reported as gaps, not errors ([#78](https://github.com/Nebulock-Inc/agentic-threat-hunting-framework/pull/78)).
 
 ### Security
 - **Workspace hunt templates can no longer run code.** `athf hunt new` and the MCP `athf_hunt_new` tool rendered `templates/HUNT_TEMPLATE.j2` with an unsandboxed Jinja2 environment, so a template committed to a shared hunt repository could run arbitrary commands as the hunter (for example through `cycler.__init__.__globals__.os`). Templates now render in an immutable Jinja2 sandbox. A template that reaches for Python internals is refused with `TemplateSecurityError` and nothing executes. Ordinary custom templates render as before. The MCP tool now loads the template from the resolved workspace instead of the server's working directory ([#80](https://github.com/Nebulock-Inc/agentic-threat-hunting-framework/pull/80)). **Upgrade if you create hunts in workspaces other people can commit to.**
