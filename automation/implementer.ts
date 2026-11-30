@@ -138,9 +138,9 @@ YOUR STEPS:
 3. Implement the issue using appropriate CLI commands and code edits
 4. Run tests if applicable: pytest tests/
 5. Stage only changed files: git add [specific files]
-6. Commit: git commit -m "feat(#${issue.number}): ${issue.title.substring(0, 60)}"
+6. Commit: git commit -m "feat(#${issue.number}): implement issue #${issue.number}"
 7. Push: git push -u origin ${branchName}
-8. Create PR: gh pr create --title "feat: ${issue.title.substring(0, 60)}" --body $'Closes #${issue.number}\\n\\nImplemented by ATHF automation loop.'
+8. Create PR: gh pr create --title "feat: implement issue #${issue.number}" --body $'Closes #${issue.number}\\n\\nImplemented by ATHF automation loop.'
 
 Work autonomously. Do not ask for confirmation.`;
 }

@@ -7,7 +7,8 @@ export interface Config {
   repoPath: string;
   intervalMinutes: number;
   triggerLabel: string;
-  requireCollaborator: boolean;
+  /** @deprecated Ignored. The write-permission author gate is always on. */
+  requireCollaborator?: boolean;
   readinessCriteria: string[];
   draftCommentTemplate: string;
 }
@@ -26,5 +27,8 @@ export function loadConfig(): Config {
   }
   const parsed = JSON.parse(raw);
   delete parsed._comment;
+  if (parsed.requireCollaborator === false) {
+    console.warn('config.requireCollaborator=false is ignored: the write-permission author gate cannot be disabled.');
+  }
   return parsed as Config;
 }

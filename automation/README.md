@@ -4,11 +4,14 @@ A local TypeScript daemon that polls GitHub Issues every 15 minutes, classifies 
 
 ## Security Model
 
-**Only trusted issues are processed.** Three layers of protection:
+**Only text from accounts with write access reaches the agent.**
 
-1. **Label gate** — Issues must have the `auto:ready` label (only collaborators can apply labels)
-2. **Collaborator check** — Issue author must have repo write access
-3. **Prompt isolation** — Issue bodies are passed as quoted data, not raw instructions
+1. **Label gate**: issues must have the `auto:ready` label. This only gates readiness. Triage users can apply labels, so it is not an authorization check.
+2. **Issue author gate**: the author's *effective* permission (`GET /repos/{repo}/collaborators/{user}/permission`, `user.permissions.push`) must be write, maintain or admin. Triage, read, outside accounts and API errors are all refused (fail closed). This gate can't be turned off. `requireCollaborator` is ignored.
+3. **PR comment gate**: review comments on tracked PRs are forwarded only if their author passes the same write-permission check. Other comments are logged and dropped.
+4. **No untrusted text in commands**: commit messages and PR titles the agent is told to run use the issue number, never the issue title.
+
+**Known gap (ATHF-3):** the agent still runs `claude --dangerously-skip-permissions` on the host, with the operator's `gh` token and local secrets in reach. A writer who goes bad, or a prompt-injected agent, therefore still means host compromise. Run the daemon only in an isolated environment (container or VM, no host secrets, a token scoped to `auto/*` branches) until execution isolation lands.
 
 Config and state files are excluded from git (local-only). Never commit `config.json`.
 
@@ -85,7 +88,7 @@ Every N minutes:
   ├─ Fetch open GitHub issues
   ├─ For each unlabeled/unprocessed issue → skip
   ├─ For each issue with 'auto:ready' label:
-  │   ├─ Verify author is repo collaborator
+  │   ├─ Verify author has write permission (fail closed)
   │   ├─ Classify with Claude → ready / not-ready
   │   ├─ Not-ready → post draft comment (what's missing)
   │   └─ Ready → spawn Claude subagent:
@@ -96,7 +99,7 @@ Every N minutes:
   │       ├─ Commit + push
   │       └─ Create PR (Closes #N)
   └─ For each tracked PR:
-      ├─ Check for new review comments
+      ├─ Check for new review comments (writers only)
       └─ If new comments → spawn Claude to implement feedback + push
 ```
 

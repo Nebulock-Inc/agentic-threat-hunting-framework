@@ -17,7 +17,7 @@ from athf.core.attack_matrix import get_technique
 from athf.core.hunt_manager import HuntManager
 from athf.core.hunt_parser import hunt_file_warnings, validate_hunt_file
 from athf.core.hunt_types import DEFAULT_HUNT_TYPE, HUNT_TYPE_DESCRIPTIONS, HUNT_TYPES, UNCATEGORIZED_LABEL
-from athf.core.template_engine import render_hunt_template
+from athf.core.template_engine import TemplateSecurityError, render_hunt_template
 from athf.core.verdicts import UNFILLED_HUNTER, VERDICTS
 from athf.utils.validation import validate_hunt_id, validate_research_id
 
@@ -310,24 +310,28 @@ def new(
     hunt_hunter = hunter or config.get("hunter") or UNFILLED_HUNTER
 
     # Render template
-    hunt_content = render_hunt_template(
-        hunt_id=hunt_id,
-        title=hunt_title,
-        technique=hunt_technique,
-        tactics=hunt_tactics,
-        platform=hunt_platforms,
-        data_sources=hunt_data_sources,
-        hunter=hunt_hunter,
-        hypothesis=hypothesis,
-        threat_context=threat_context,
-        actor=actor,
-        behavior=behavior,
-        location=location,
-        evidence=evidence,
-        spawned_from=research,
-        hypothesis_duration_minutes=hypothesis_duration,
-        hunt_type=hunt_type,
-    )
+    try:
+        hunt_content = render_hunt_template(
+            hunt_id=hunt_id,
+            title=hunt_title,
+            technique=hunt_technique,
+            tactics=hunt_tactics,
+            platform=hunt_platforms,
+            data_sources=hunt_data_sources,
+            hunter=hunt_hunter,
+            hypothesis=hypothesis,
+            threat_context=threat_context,
+            actor=actor,
+            behavior=behavior,
+            location=location,
+            evidence=evidence,
+            spawned_from=research,
+            hypothesis_duration_minutes=hypothesis_duration,
+            hunt_type=hunt_type,
+        )
+    except TemplateSecurityError as exc:
+        console.print(f"Error: {exc}", style="red", markup=False)
+        raise SystemExit(1) from exc
 
     # Write hunt file using hierarchical directory structure
     hunt_dir = get_hunt_directory(is_test=test)

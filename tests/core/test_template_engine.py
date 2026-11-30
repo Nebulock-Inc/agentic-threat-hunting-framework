@@ -233,3 +233,59 @@ class TestFrontmatterRoundTrip:
         assert fm["title"] == "Plain title"
         assert fm["hunter"] == "Plain Hunter"
         assert '""' not in content.split("\n---", 1)[0]
+
+
+@pytest.mark.unit
+class TestWorkspaceTemplateIsUntrusted:
+    """A workspace HUNT_TEMPLATE.j2 travels with shared repos; it is data, not code (ATHF-3)."""
+
+    PAYLOADS = [
+        "{{ cycler.__init__.__globals__.os.system('touch PWNED') }}",
+        "{{ ''.__class__.__mro__[1].__subclasses__() }}",
+        "{{ joiner.__init__.__globals__.os.popen('touch PWNED').read() }}",
+        "{{ lipsum.__globals__['os'].system('touch PWNED') }}",
+    ]
+
+    @pytest.mark.parametrize("payload", PAYLOADS)
+    def test_template_cannot_reach_python_internals(self, tmp_path, monkeypatch, payload):
+        from athf.core.template_engine import TemplateSecurityError
+
+        monkeypatch.chdir(tmp_path)
+        (tmp_path / "templates").mkdir()
+        (tmp_path / "templates" / "HUNT_TEMPLATE.j2").write_text(
+            "---\nhunt_id: {{ hunt_id }}\n---\n" + payload + "\n", encoding="utf-8"
+        )
+
+        with pytest.raises(TemplateSecurityError):
+            render_hunt_template(hunt_id="H-0001", title="t", technique="T1003")
+
+        assert not (tmp_path / "PWNED").exists()
+
+    def test_ordinary_custom_template_still_renders(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        (tmp_path / "templates").mkdir()
+        (tmp_path / "templates" / "HUNT_TEMPLATE.j2").write_text(
+            "---\nhunt_id: {{ hunt_id }}\ntechniques: {{ techniques }}\n---\n"
+            "{% if hypothesis %}{{ hypothesis | upper }}{% endif %} {{ techniques[0] }}\n",
+            encoding="utf-8",
+        )
+        content = render_hunt_template(hunt_id="H-0001", title="t", technique="T1003", hypothesis="hi")
+        assert _frontmatter(content)["techniques"] == ["T1003"]
+        assert "HI T1003" in content
+
+    def test_template_resolved_from_workspace_root_not_cwd(self, tmp_path, monkeypatch):
+        ws = tmp_path / "ws"
+        (ws / "templates").mkdir(parents=True)
+        (ws / "templates" / "HUNT_TEMPLATE.j2").write_text(
+            "---\nhunt_id: {{ hunt_id }}\n---\nFROM-WORKSPACE\n", encoding="utf-8"
+        )
+        elsewhere = tmp_path / "elsewhere"
+        (elsewhere / "templates").mkdir(parents=True)
+        (elsewhere / "templates" / "HUNT_TEMPLATE.j2").write_text(
+            "---\nhunt_id: {{ hunt_id }}\n---\nFROM-CWD\n", encoding="utf-8"
+        )
+        monkeypatch.chdir(elsewhere)
+
+        content = render_hunt_template(hunt_id="H-0001", title="t", workspace_root=ws)
+        assert "FROM-WORKSPACE" in content
+        assert "FROM-CWD" not in content
