@@ -1426,11 +1426,17 @@ def metrics(
     if year and compare:
         raise click.UsageError("Cannot use --compare with --year")
 
-    if drill_down and output_format == "csv":
-        raise click.UsageError("CSV export not supported for drill-downs")
+    if drill_down and output_format != "text":
+        raise click.UsageError(f"{output_format.upper()} export not supported for drill-downs")
 
-    if top_performers and output_format == "csv":
-        raise click.UsageError("CSV export not supported for top-performers")
+    if top_performers is not None and output_format != "text":
+        raise click.UsageError(f"{output_format.upper()} export not supported for top-performers")
+
+    if period and (start or end):
+        raise click.UsageError("Cannot use --period with --start/--end")
+
+    if bool(start) != bool(end):
+        raise click.UsageError("--start and --end must be used together")
 
     if drill_down and top_performers:
         raise click.UsageError("Cannot use --drill-down and --top-performers together")
@@ -1895,7 +1901,9 @@ def _output_gaps_report(
         console.print(f"   Incomplete:           {hunts_with_gaps}")
         console.print(f"   Completion:           {completion_pct}%\n")
 
-        if hunts_with_gaps == 0:
+        if total_hunts == 0:
+            console.print("[yellow]⚠️  No hunt files with valid frontmatter found[/yellow]\n")
+        elif hunts_with_gaps == 0:
             console.print("[green]✅ All hunts have complete metrics fields![/green]\n")
         else:
             console.print("[bold]📋 Field Gap Counts:[/bold]")

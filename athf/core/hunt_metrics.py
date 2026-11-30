@@ -6,6 +6,7 @@ Computes quarterly metrics from hunt frontmatter.
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
+import re
 import statistics
 from typing import Any, Dict, List, Optional, TYPE_CHECKING
 import yaml
@@ -19,8 +20,12 @@ if TYPE_CHECKING:
 def _parse_date_field(value: Any) -> Optional[date]:
     """Parse date field from hunt metadata.
 
-    Handles both date objects and ISO date strings.
+    Handles date objects, datetimes (YAML loads ``2025-01-15 10:00:00`` as one),
+    and ISO date strings. Always returns a plain ``date`` -- ``datetime`` is a
+    ``date`` subclass but can't be compared with or subtracted from one.
     """
+    if isinstance(value, datetime):
+        return value.date()
     if isinstance(value, date):
         return value
     if isinstance(value, str):
@@ -65,6 +70,7 @@ class HuntMetrics:
     backlogged_count: int          # Raw backlog count
     total_findings: int
     success_rate_pct: float  # Hunts with TP > 0
+    successful_hunts: int = 0  # Raw count behind success_rate_pct
 
 
 def parse_hunt_frontmatter(file_path: Path) -> Optional[Dict[str, Any]]:
@@ -102,6 +108,43 @@ def _label(meta: Dict[str, Any], key: str) -> str:
     return str(value)
 
 
+_TRUTHY_STRINGS = {"true", "yes", "y", "1"}
+
+# Phrases that, when they *open* the value, state that data is absent
+# ("none - no telemetry", "No data for macOS"). Matched only as a leading word
+# so a caveated source list like "Sysmon (some fields missing)" still counts.
+_NEGATIVE_DATA_PREFIX = re.compile(
+    r"^(none|unavailable|not available|no data|no telemetry|missing)\b"
+)
+
+
+def _as_list(value: Any) -> List[Any]:
+    """Normalize a list-valued frontmatter field; a lone scalar becomes one item."""
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return []
+    if isinstance(value, (list, tuple, set)):
+        return [v for v in value if v is not None and v != ""]
+    return [value]
+
+
+def _as_int(value: Any) -> int:
+    """Coerce a hand-entered count to int; anything unparseable counts as 0."""
+    if isinstance(value, bool):
+        return 0
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _is_excluded(meta: Dict[str, Any]) -> bool:
+    """Interpret ``exclude_from_metrics``; quoted ``"false"`` must not exclude."""
+    value = meta.get('exclude_from_metrics')
+    if isinstance(value, str):
+        return value.strip().lower() in _TRUTHY_STRINGS
+    return bool(value)
+
+
 def _has_data_available(value: Any) -> bool:
     """Interpret ``data_sources_available`` (bool, string, or list of sources)."""
     if isinstance(value, bool):
@@ -110,11 +153,7 @@ def _has_data_available(value: Any) -> bool:
         normalized = value.strip().lower()
         if not normalized or normalized in _FALSEY_STRINGS:
             return False
-        # Check for negative phrases that indicate data is NOT available
-        negative_words = ["none", "unavailable", "not available", "no data", "no telemetry", "missing"]
-        if any(word in normalized for word in negative_words):
-            return False
-        return True
+        return not _NEGATIVE_DATA_PREFIX.match(normalized)
     if isinstance(value, list):
         return len(value) > 0
     return False
@@ -197,7 +236,7 @@ def calculate_metrics(
                 hunts.append(meta)
 
     # Filter out hunts excluded from metrics
-    hunts = [h for h in hunts if not h.get('exclude_from_metrics', False)]
+    hunts = [h for h in hunts if not _is_excluded(h)]
 
     # Calculate metrics
     completed = [h for h in hunts if h.get('status') == 'completed']
@@ -207,7 +246,7 @@ def calculate_metrics(
 
     # Outputs
     detections = sum(
-        len(h.get('related_detections') or [])
+        len(_as_list(h.get('related_detections')))
         for h in completed
     )
 
@@ -234,8 +273,8 @@ def calculate_metrics(
     all_tactics: set[str] = set()
     all_techniques: set[str] = set()
     for h in completed:
-        all_tactics.update(h.get('tactics') or [])
-        all_techniques.update(h.get('techniques') or [])
+        all_tactics.update(str(t) for t in _as_list(h.get('tactics')))
+        all_techniques.update(str(t) for t in _as_list(h.get('techniques')))
 
     # By technology
     by_tech: Dict[str, int] = {}
@@ -288,7 +327,7 @@ def calculate_metrics(
     success_rate = (success / len(completed) * 100) if completed else 0
 
     # Total findings
-    total_findings = sum(h.get('findings_count') or 0 for h in completed)
+    total_findings = sum(_as_int(h.get('findings_count')) for h in completed)
 
     return HuntMetrics(
         period_label=period_label,
@@ -312,6 +351,7 @@ def calculate_metrics(
         backlogged_count=backlogged,
         total_findings=total_findings,
         success_rate_pct=success_rate,
+        successful_hunts=success,
     )
 
 
@@ -363,7 +403,7 @@ def format_metrics(metrics: HuntMetrics) -> str:
         "OPERATIONS",
         f"  ✓ Average hunt duration: {metrics.avg_duration_days:.1f} days",
         f"  ✓ Total findings: {metrics.total_findings}",
-        f"  ✓ Success rate: {metrics.success_rate_pct:.0f}% ({int(metrics.success_rate_pct * metrics.completed_hunts / 100)} hunts with TP)",
+        f"  ✓ Success rate: {metrics.success_rate_pct:.0f}% ({metrics.successful_hunts} hunts with TP)",
         ""
     ])
 
@@ -442,9 +482,9 @@ def format_quarterly_scorecard(current: HuntMetrics, previous: Optional[HuntMetr
 
     # Technologies hunted
     curr_tech = [k for k in current.by_technology.keys() if k != 'unknown']
-    prev_tech = [k for k in previous.by_technology.keys() if k != 'unknown'] if previous else []
+    prev_tech = [k for k in previous.by_technology.keys() if k != 'unknown'] if previous else None
     curr_tech_str = str(len(curr_tech))
-    prev_tech_str = str(len(prev_tech)) if prev_tech else "---"
+    prev_tech_str = str(len(prev_tech)) if prev_tech is not None else "---"
 
     table.add_row(
         "[cyan]Coverage[/cyan]",
@@ -465,7 +505,7 @@ def format_quarterly_scorecard(current: HuntMetrics, previous: Optional[HuntMetr
         "Technologies hunted",
         prev_tech_str,
         curr_tech_str,
-        trend_signal(len(curr_tech), len(prev_tech))
+        trend_signal(len(curr_tech), len(prev_tech) if prev_tech is not None else None)
     )
 
     # OPERATIONS (3 metrics)
@@ -477,7 +517,7 @@ def format_quarterly_scorecard(current: HuntMetrics, previous: Optional[HuntMetr
 
     table.add_row(
         "[magenta]Operations[/magenta]",
-        "Hunts repeated more than twice",
+        "Unplanned repeat hunts",
         str(previous.hunts_repeated) if previous else "---",
         str(current.hunts_repeated),
         trend_signal(current.hunts_repeated, previous.hunts_repeated if previous else None)

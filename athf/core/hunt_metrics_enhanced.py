@@ -12,6 +12,8 @@ from rich.table import Table
 from athf.core.hunt_loader import HuntLoader
 from athf.core.hunt_metrics import (
     HuntMetrics,
+    _as_list,
+    _is_excluded,
     _parse_date_field,
     calculate_metrics,
     load_metrics_registry,
@@ -21,7 +23,7 @@ from athf.core.hunt_metrics import (
 
 
 def _detection_count(meta: Dict) -> int:
-    return len(meta.get('related_detections') or [])
+    return len(_as_list(meta.get('related_detections')))
 
 
 def _text(meta: Dict, key: str, default: str) -> str:
@@ -150,7 +152,7 @@ def _in_drill_down_scope(meta: Dict, start_date: date, end_date: date) -> bool:
         hunt_date is not None
         and start_date <= hunt_date <= end_date
         and meta.get('status') == 'completed'
-        and not meta.get('exclude_from_metrics', False)
+        and not _is_excluded(meta)
     )
 
 
