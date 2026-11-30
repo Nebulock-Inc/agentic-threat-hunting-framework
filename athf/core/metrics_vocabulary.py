@@ -1,6 +1,6 @@
 """Controlled vocabularies for the categorical metrics frontmatter fields.
 
-``athf hunt metrics`` buckets hunts by these fields, so a free-text value
+``athf hunt scorecard`` buckets hunts by these fields, so a free-text value
 (``hunt_type: banana``) would silently become its own category. The values
 match the options documented in ``templates/HUNT_LOCK.md``; ``hunt_type``
 lives in :mod:`athf.core.hunt_types`.

@@ -73,7 +73,7 @@ class TestDatetimeFrontmatter:
         _hunt(prod, "H-0001", _completed(start="2025-01-10 09:00:00", end="2025-01-12 17:30:00"))
         monkeypatch.setenv("ATHF_HUNT_DIR", str(prod))
 
-        result = CliRunner().invoke(hunt, ["metrics", "--period", "2025-Q1", "--format", "json"])
+        result = CliRunner().invoke(hunt, ["scorecard", "--period", "2025-Q1", "--format", "json"])
         assert result.exit_code == 0, result.output
         assert json.loads(result.output)["completed_hunts"] == 1
 
@@ -206,20 +206,20 @@ class TestCliFlags:
         ["--top-performers", "5"],
     ])
     def test_drill_down_rejects_json(self, prod: Path, args: list) -> None:
-        result = CliRunner().invoke(hunt, ["metrics", "--period", "2025-Q1", *args, "--format", "json"])
+        result = CliRunner().invoke(hunt, ["scorecard", "--period", "2025-Q1", *args, "--format", "json"])
         assert result.exit_code == 2
         assert "JSON" in result.output
 
     def test_period_with_start_end_is_rejected(self, prod: Path) -> None:
         result = CliRunner().invoke(
-            hunt, ["metrics", "--period", "2025-Q1", "--start", "2025-02-01", "--end", "2025-02-28"]
+            hunt, ["scorecard", "--period", "2025-Q1", "--start", "2025-02-01", "--end", "2025-02-28"]
         )
         assert result.exit_code == 2
         assert "--period" in result.output and "--start" in result.output
 
     @pytest.mark.parametrize("args", [["--start", "2025-01-01"], ["--end", "2025-03-31"]])
     def test_half_open_range_is_rejected(self, prod: Path, args: list) -> None:
-        result = CliRunner().invoke(hunt, ["metrics", *args])
+        result = CliRunner().invoke(hunt, ["scorecard", *args])
         assert result.exit_code == 2
         assert "--start and --end" in result.output
 
@@ -230,7 +230,7 @@ class TestGapsNoHunts:
         (prod / "H-0001.md").write_text("no frontmatter here\n", encoding="utf-8")
         monkeypatch.setenv("ATHF_HUNT_DIR", str(prod))
 
-        result = CliRunner().invoke(hunt, ["metrics", "gaps"])
+        result = CliRunner().invoke(hunt, ["scorecard", "gaps"])
         assert result.exit_code == 1
         assert "All hunts have complete metrics fields" not in result.output
         assert "No hunt files with valid frontmatter" in result.output

@@ -1,4 +1,4 @@
-"""Regression tests for PR #78 review findings on ``athf hunt metrics``."""
+"""Regression tests for PR #78 review findings on ``athf hunt scorecard``."""
 
 from __future__ import annotations
 
@@ -154,7 +154,7 @@ class TestHuntDirectory:
     def test_metrics_command_exits_nonzero_on_invalid_env_dir(self, tmp_path: Path, monkeypatch) -> None:
         monkeypatch.setenv("ATHF_HUNT_DIR", str(tmp_path / "typo"))
 
-        for args in (["metrics", "--period", "2025-Q1"], ["metrics", "gaps", "--strict"]):
+        for args in (["scorecard", "--period", "2025-Q1"], ["scorecard", "gaps", "--strict"]):
             result = CliRunner().invoke(hunt, args)
             assert result.exit_code != 0, (args, result.output)
             assert "ATHF_HUNT_DIR" in result.output
@@ -164,7 +164,7 @@ class TestHuntDirectory:
         monkeypatch.delenv("ATHF_HUNT_DIR", raising=False)
         monkeypatch.setattr(Path, "home", lambda: tmp_path / "fakehome")
 
-        result = CliRunner().invoke(hunt, ["metrics", "--period", "2025-Q1"])
+        result = CliRunner().invoke(hunt, ["scorecard", "--period", "2025-Q1"])
         assert result.exit_code == 1
         assert "./hunts/production" in result.output
         assert "hunt-vault" not in result.output
@@ -173,7 +173,7 @@ class TestHuntDirectory:
     def test_invalid_period_exits_nonzero(self, tmp_path: Path, monkeypatch) -> None:
         monkeypatch.setenv("ATHF_HUNT_DIR", str(_workspace(tmp_path)))
 
-        assert CliRunner().invoke(hunt, ["metrics", "--period", "2025-Q9"]).exit_code == 1
+        assert CliRunner().invoke(hunt, ["scorecard", "--period", "2025-Q9"]).exit_code == 1
 
 
 class TestMachineOutput:
@@ -182,7 +182,7 @@ class TestMachineOutput:
         _hunt(prod, "H-0001", _completed())
         monkeypatch.setenv("ATHF_HUNT_DIR", str(prod))
 
-        result = CliRunner().invoke(hunt, ["metrics", "--year", "2025", "--format", "csv"])
+        result = CliRunner().invoke(hunt, ["scorecard", "--year", "2025", "--format", "csv"])
         assert result.exit_code == 0, result.output
         rows = list(csv.reader(io.StringIO(result.output)))
         assert len(rows) == 5
@@ -193,14 +193,14 @@ class TestMachineOutput:
         _hunt(prod, "H-0001", _completed(CONFIRMED_FINDING))
         monkeypatch.setenv("ATHF_HUNT_DIR", str(prod))
 
-        csv_out = CliRunner().invoke(hunt, ["metrics", "--period", "2025-Q1", "--format", "csv"]).output
+        csv_out = CliRunner().invoke(hunt, ["scorecard", "--period", "2025-Q1", "--format", "csv"]).output
         rows = list(csv.reader(io.StringIO(csv_out)))
         assert len(rows) == 2 and len(rows[0]) == len(rows[1])
 
-        json_out = CliRunner().invoke(hunt, ["metrics", "--period", "2025-Q1", "--format", "json"]).output
+        json_out = CliRunner().invoke(hunt, ["scorecard", "--period", "2025-Q1", "--format", "json"]).output
         assert json.loads(json_out)["incidents_sourced"] == 1
 
-        year_json = CliRunner().invoke(hunt, ["metrics", "--year", "2025", "--format", "json"]).output
+        year_json = CliRunner().invoke(hunt, ["scorecard", "--year", "2025", "--format", "json"]).output
         assert len(json.loads(year_json)["quarters"]) == 4
 
 
@@ -215,7 +215,7 @@ class TestGapsStatusAware:
         )
         monkeypatch.setenv("ATHF_HUNT_DIR", str(prod))
 
-        result = CliRunner().invoke(hunt, ["metrics", "gaps", "--strict", "--format", "json"])
+        result = CliRunner().invoke(hunt, ["scorecard", "gaps", "--strict", "--format", "json"])
         assert result.exit_code == 0, result.output
         assert json.loads(result.output)["incomplete_hunts"] == 0
 
@@ -229,6 +229,6 @@ class TestGapsStatusAware:
         )
         monkeypatch.setenv("ATHF_HUNT_DIR", str(prod))
 
-        result = CliRunner().invoke(hunt, ["metrics", "gaps", "--format", "json"])
+        result = CliRunner().invoke(hunt, ["scorecard", "gaps", "--format", "json"])
         payload = json.loads(result.output)
         assert payload["gaps"][0]["missing_fields"] == ["completed_date", "output_type", "output_criticality"]

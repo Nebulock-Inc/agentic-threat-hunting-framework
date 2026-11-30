@@ -1,4 +1,4 @@
-"""Regression tests for ``athf hunt metrics gaps``.
+"""Regression tests for ``athf hunt scorecard gaps``.
 
 The command shipped with two defects this file guards against:
 
@@ -56,7 +56,7 @@ class TestHuntMetricsGaps:
         hunt_root = _seed(tmp_path)
         monkeypatch.setenv("ATHF_HUNT_DIR", str(hunt_root))
 
-        result = CliRunner().invoke(hunt, ["metrics", "gaps"])
+        result = CliRunner().invoke(hunt, ["scorecard", "gaps"])
 
         assert "NameError" not in result.output, result.output
         # Reporting alone never fails; gates are opt-in (--strict / --min-completion).
@@ -67,7 +67,7 @@ class TestHuntMetricsGaps:
         hunt_root = _seed(tmp_path)
         monkeypatch.setenv("ATHF_HUNT_DIR", str(hunt_root))
 
-        result = CliRunner().invoke(hunt, ["metrics", "gaps", "--strict"])
+        result = CliRunner().invoke(hunt, ["scorecard", "gaps", "--strict"])
 
         assert "NameError" not in result.output, result.output
         assert result.exit_code == 1, result.output
@@ -78,7 +78,7 @@ class TestHuntMetricsGaps:
         hunt_root = _seed(tmp_path)
         monkeypatch.setenv("ATHF_HUNT_DIR", str(hunt_root))
 
-        result = CliRunner().invoke(hunt, ["metrics", "gaps", "--format", "json"])
+        result = CliRunner().invoke(hunt, ["scorecard", "gaps", "--format", "json"])
 
         assert "NameError" not in result.output, result.output
         payload = json.loads(result.output)
@@ -89,13 +89,13 @@ class TestGapsExitCodesAndVocabulary:
     def test_min_completion_gate(self, tmp_path, monkeypatch):
         monkeypatch.setenv("ATHF_HUNT_DIR", str(_seed(tmp_path)))  # 1 of 2 complete -> 50%
 
-        assert CliRunner().invoke(hunt, ["metrics", "gaps", "--min-completion", "50"]).exit_code == 0
-        assert CliRunner().invoke(hunt, ["metrics", "gaps", "--min-completion", "51"]).exit_code == 1
+        assert CliRunner().invoke(hunt, ["scorecard", "gaps", "--min-completion", "50"]).exit_code == 0
+        assert CliRunner().invoke(hunt, ["scorecard", "gaps", "--min-completion", "51"]).exit_code == 1
 
     def test_min_completion_out_of_range_is_usage_error(self, tmp_path, monkeypatch):
         monkeypatch.setenv("ATHF_HUNT_DIR", str(_seed(tmp_path)))
 
-        assert CliRunner().invoke(hunt, ["metrics", "gaps", "--min-completion", "101"]).exit_code == 2
+        assert CliRunner().invoke(hunt, ["scorecard", "gaps", "--min-completion", "101"]).exit_code == 2
 
     def test_out_of_vocabulary_values_are_gaps(self, tmp_path, monkeypatch):
         import json
@@ -113,7 +113,30 @@ class TestGapsExitCodesAndVocabulary:
         (prod / "H-9004.md").write_text(ok)
         monkeypatch.setenv("ATHF_HUNT_DIR", str(tmp_path / "hunts" / "production"))
 
-        result = CliRunner().invoke(hunt, ["metrics", "gaps", "--format", "json"])
+        result = CliRunner().invoke(hunt, ["scorecard", "gaps", "--format", "json"])
         gaps = {g["hunt_id"]: sorted(g["missing_fields"]) for g in json.loads(result.output)["gaps"]}
 
         assert gaps == {"H-9003": ["hunt_type", "output_criticality", "output_type", "technology_domain"]}
+
+
+class TestScorecardRename:
+    """`athf hunt metrics` collided with `athf metrics`; it is now `hunt scorecard`."""
+
+    def test_scorecard_is_listed_and_alias_is_hidden(self):
+        help_text = CliRunner().invoke(hunt, ["--help"]).output
+        assert "scorecard" in help_text
+        assert "metrics" not in [line.split()[0] for line in help_text.splitlines() if line.startswith("  ") and line.split()]
+
+    def test_deprecated_alias_still_works_and_keeps_stdout_clean(self, tmp_path, monkeypatch):
+        import json
+
+        monkeypatch.setenv("ATHF_HUNT_DIR", str(_seed(tmp_path)))
+        runner = CliRunner(mix_stderr=False) if "mix_stderr" in CliRunner.__init__.__code__.co_varnames else CliRunner()
+
+        old = runner.invoke(hunt, ["metrics", "gaps", "--format", "json"])
+        new = runner.invoke(hunt, ["scorecard", "gaps", "--format", "json"])
+
+        assert old.exit_code == new.exit_code == 0
+        assert json.loads(old.stdout) == json.loads(new.stdout)
+        assert "athf hunt scorecard" in old.stderr
+        assert "athf hunt scorecard" not in new.stderr

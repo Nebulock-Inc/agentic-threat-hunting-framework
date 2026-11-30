@@ -13,7 +13,7 @@ related_hunts: []  # Hunt IDs that relate to this hunt (e.g., [H-0001, H-0005])
 findings_count: 0  # Total findings discovered (optional - can update post-execution)
 findings: []  # Verdict-tagged findings: confirmed | suspected. Each entry: subject, verdict, evidence, confirmation
 ruled_out: []  # Results that closed the question: attempted_not_vulnerable | benign | inconclusive. Each entry: subject, verdict, reason (attempted_not_vulnerable also requires control naming the control that held)
-# Required metrics fields (for `athf hunt metrics gaps` tracking)
+# Required metrics fields (for `athf hunt scorecard gaps` tracking)
 technology_domain: # Options: endpoint | cloud_aws | cloud_azure | cloud_gcp | identity | network | saas | kubernetes | containers
 data_sources_available: # true or false: is the telemetry this hunt needs available? (list the sources themselves under data_sources)
 completed_date: # YYYY-MM-DD when hunt was completed (required for metrics tracking)

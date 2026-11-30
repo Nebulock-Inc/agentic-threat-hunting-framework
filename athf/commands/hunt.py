@@ -1,5 +1,6 @@
 """Hunt management commands."""
 
+import copy
 import json
 import random
 from collections import defaultdict
@@ -179,13 +180,13 @@ def hunt() -> None:
     "--technology-domain",
     type=click.Choice(list(TECHNOLOGY_DOMAINS)),
     default=None,
-    help="Technology stack covered (default: inferred from --platform when unambiguous). Used by `athf hunt metrics`.",
+    help="Technology stack covered (default: inferred from --platform when unambiguous). Used by `athf hunt scorecard`.",
 )
 @click.option(
     "--data-sources-available/--no-data-sources-available",
     "data_sources_available",
     default=None,
-    help="Whether the telemetry this hunt needs is available. Used by `athf hunt metrics`.",
+    help="Whether the telemetry this hunt needs is available. Used by `athf hunt scorecard`.",
 )
 @click.option("--test", is_flag=True, help="Create as test hunt (hunts/test/...) instead of production")
 @click.option("--non-interactive", is_flag=True, help="Skip interactive prompts")
@@ -360,7 +361,7 @@ def new(
                 console.print(f"   [cyan]{name}[/cyan] — {HUNT_TYPE_DESCRIPTIONS[name]}")
             hunt_type = Prompt.ask("   Hunt Type", choices=list(HUNT_TYPES), default=DEFAULT_HUNT_TYPE)
 
-        # Metrics fields — read by `athf hunt metrics gaps`.
+        # Metrics fields — read by `athf hunt scorecard gaps`.
         if not technology_domain:
             console.print("\n8. Technology Domain:")
             console.print(f"   Options: [cyan]{', '.join(TECHNOLOGY_DOMAINS)}[/cyan]")
@@ -429,7 +430,7 @@ def new(
     ]
     if unset_metrics:
         console.print(
-            "[yellow]Metrics fields left blank (will show in `athf hunt metrics gaps`): "
+            "[yellow]Metrics fields left blank (will show in `athf hunt scorecard gaps`): "
             f"set {', '.join(unset_metrics)} or edit the frontmatter.[/yellow]"
         )
 
@@ -1416,7 +1417,9 @@ def _build_export_dict(
         export["sessions"] = _load_sessions_for_hunt(hunt_id, sessions_dir)
 
     return export
-@hunt.group(invoke_without_command=True)
+
+
+@hunt.group(name="scorecard", invoke_without_command=True)
 @click.pass_context
 @click.option("--period", help="Quarter (2026-Q4) or year (2026)")
 @click.option("--year", type=int, help="Year for year-at-a-glance view (shows all 4 quarters)")
@@ -1437,7 +1440,10 @@ def metrics(
     drill_down: Optional[str],
     top_performers: Optional[int],
 ) -> None:
-    """Show hunt metrics for 'Measure the Hunt' framework.
+    """Show the hunt scorecard for the 'Measure the Hunt' framework.
+
+    Outcome and coverage metrics read from hunt frontmatter. For LLM cost,
+    token and query telemetry, use `athf metrics` instead.
 
     \b
     Calculates quarterly metrics with 9 starter metrics:
@@ -1448,26 +1454,33 @@ def metrics(
     \b
     Examples:
       # Quarter metrics
-      athf hunt metrics --period 2026-Q4
+      athf hunt scorecard --period 2026-Q4
 
       # Year-at-a-glance (all 4 quarters)
-      athf hunt metrics --year 2024
+      athf hunt scorecard --year 2024
 
       # Quarter-over-quarter comparison
-      athf hunt metrics --period 2026-Q4 --compare 2026-Q3
+      athf hunt scorecard --period 2026-Q4 --compare 2026-Q3
 
       # Drill down to detections
-      athf hunt metrics --period 2026-Q4 --drill-down detections
+      athf hunt scorecard --period 2026-Q4 --drill-down detections
 
       # Top performers
-      athf hunt metrics --period 2026-Q4 --top-performers 10
+      athf hunt scorecard --period 2026-Q4 --top-performers 10
 
       # CSV export
-      athf hunt metrics --year 2024 --format csv > metrics.csv
+      athf hunt scorecard --year 2024 --format csv > metrics.csv
 
       # Check for missing metrics fields
-      athf hunt metrics gaps
+      athf hunt scorecard gaps
     """
+    if ctx.info_name == "metrics":
+        # Deprecated alias; stderr keeps piped json/csv on stdout clean.
+        click.echo(
+            "Note: `athf hunt metrics` is now `athf hunt scorecard` "
+            "(`athf metrics` is LLM cost/token telemetry).",
+            err=True,
+        )
     # If a subcommand is invoked, don't run the metrics logic
     if ctx.invoked_subcommand is not None:
         return
@@ -1640,7 +1653,7 @@ def metrics(
             suggested_period, earliest, latest = suggestion
             console.print(f"[yellow]⚠️  No hunts found between {start_date} and {end_date}[/yellow]")
             console.print(f"\n💡 Your hunts span {earliest} to {latest}")
-            console.print(f"   Try: athf hunt metrics --period {suggested_period}")
+            console.print(f"   Try: athf hunt scorecard --period {suggested_period}")
         else:
             console.print(f"[yellow]⚠️  No hunts found between {start_date} and {end_date}[/yellow]")
         return
@@ -1799,19 +1812,19 @@ def gaps(output_format: str, strict: bool, min_completion: Optional[int]) -> Non
     \b
     Examples:
       # Human-readable report (default)
-      athf hunt metrics gaps
+      athf hunt scorecard gaps
 
       # JSON output (for automation)
-      athf hunt metrics gaps --format json
+      athf hunt scorecard gaps --format json
 
       # CSV output (for spreadsheets)
-      athf hunt metrics gaps --format csv
+      athf hunt scorecard gaps --format csv
 
       # CI/CD mode (strict validation)
-      athf hunt metrics gaps --strict
+      athf hunt scorecard gaps --strict
 
       # CI/CD mode (allow some backlog)
-      athf hunt metrics gaps --min-completion 80
+      athf hunt scorecard gaps --min-completion 80
 
     \b
     Exit codes:
@@ -1997,3 +2010,10 @@ def _output_gaps_report(
                 console.print(f"   [cyan]{record['period']} {record['hunt_id']}[/cyan]")
                 console.print(f"      Missing or invalid: {', '.join(record['missing_fields'])}")
             console.print()
+
+
+# Deprecated alias: `athf hunt metrics` collided with `athf metrics` (LLM cost
+# and token telemetry). Kept hidden so existing scripts and CI keep working.
+_metrics_alias = copy.copy(metrics)
+_metrics_alias.hidden = True
+hunt.add_command(_metrics_alias, name="metrics")

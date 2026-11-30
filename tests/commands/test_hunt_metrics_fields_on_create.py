@@ -1,4 +1,4 @@
-"""Hunts created by ATHF must carry the metrics fields `athf hunt metrics gaps` requires.
+"""Hunts created by ATHF must carry the metrics fields `athf hunt scorecard gaps` requires.
 
 Guards the PR #78 review finding that `gaps` called six fields "required"
 while `athf hunt new` and the seeded example hunts emitted none of them, so a
@@ -53,7 +53,7 @@ def _new(runner: CliRunner, title: str, *args: str) -> dict:
 
 
 def _gaps(runner: CliRunner) -> Dict[str, List[str]]:
-    result = runner.invoke(hunt, ["metrics", "gaps", "--format", "json"])
+    result = runner.invoke(hunt, ["scorecard", "gaps", "--format", "json"])
     payload = json.loads(result.output)
     return {g["hunt_id"]: g["missing_fields"] for g in payload["gaps"]}
 

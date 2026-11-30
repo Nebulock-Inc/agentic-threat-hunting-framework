@@ -174,7 +174,7 @@ class TestHuntNew:
 
 
 class TestHuntNewMetricsFields:
-    """MCP-created hunts carry the fields `athf hunt metrics gaps` requires."""
+    """MCP-created hunts carry the fields `athf hunt scorecard gaps` requires."""
 
     @staticmethod
     def _frontmatter(result):
