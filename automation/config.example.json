@@ -4,7 +4,6 @@
   "repoPath": "/path/to/your/local/agentic-threat-hunting-framework",
   "intervalMinutes": 15,
   "triggerLabel": "auto:ready",
-  "requireCollaborator": true,
   "readinessCriteria": [
     "Has a clear title describing the feature or bug",
     "Has acceptance criteria or expected behavior described in the body",

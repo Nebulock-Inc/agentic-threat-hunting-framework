@@ -6,7 +6,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Iterable, Optional
 
-from jinja2 import Template
+from jinja2.exceptions import SecurityError
+from jinja2.sandbox import ImmutableSandboxedEnvironment
 
 from athf.core.verdicts import UNFILLED_HUNTER
 
@@ -222,16 +223,29 @@ class _FlowSeqList(list):
         return yaml_flow_seq(self)
 
 
-def _load_hunt_template() -> str:
+class TemplateSecurityError(ValueError):
+    """A workspace hunt template tried to reach outside the sandbox."""
+
+
+# Workspace templates travel with shared hunt repositories, so their text is
+# untrusted input. The sandbox blocks attribute walks such as
+# ``cycler.__init__.__globals__.os``; the immutable variant also blocks
+# mutating the lists and dicts passed in.
+_SANDBOX = ImmutableSandboxedEnvironment(autoescape=False, keep_trailing_newline=True)
+
+
+def _load_hunt_template(workspace_root: Optional[Path] = None) -> str:
     """Load hunt template, preferring workspace custom template over bundled default.
 
-    Checks for a Jinja2 template at ./templates/HUNT_TEMPLATE.j2 first.
-    Falls back to the bundled HUNT_TEMPLATE constant.
+    Checks for a Jinja2 template at ``<workspace_root>/templates/HUNT_TEMPLATE.j2``
+    first (``workspace_root`` defaults to the current directory). Falls back to
+    the bundled HUNT_TEMPLATE constant.
 
     Returns:
         Jinja2 template string
     """
-    custom_template = Path("templates") / "HUNT_TEMPLATE.j2"
+    root = Path(workspace_root) if workspace_root is not None else Path.cwd()
+    custom_template = root / "templates" / "HUNT_TEMPLATE.j2"
     if custom_template.exists():
         try:
             content = custom_template.read_text(encoding="utf-8")
@@ -317,6 +331,7 @@ def render_hunt_template(
     spawned_from: Optional[str] = None,
     hypothesis_duration_minutes: Optional[float] = None,
     hunt_type: Optional[str] = None,
+    workspace_root: Optional[Path] = None,
 ) -> str:
     """Render a hunt template with provided metadata.
 
@@ -337,9 +352,14 @@ def render_hunt_template(
         spawned_from: Research document ID (e.g., R-0001) that this hunt is based on
         hypothesis_duration_minutes: Time spent generating hypothesis (from athf agent run)
         hunt_type: Hunt category (hypothesis | baseline | model-assisted); omitted if None
+        workspace_root: Workspace whose ``templates/HUNT_TEMPLATE.j2`` to use;
+            defaults to the current directory
 
     Returns:
         Rendered hunt markdown content
+
+    Raises:
+        TemplateSecurityError: The workspace template reached for Python internals.
     """
     # Build techniques list. _FlowSeqList is still a list (the body indexes and
     # joins it), but its __str__ prints valid YAML for the frontmatter.
@@ -355,29 +375,34 @@ def render_hunt_template(
     data_sources_str = yaml_flow_seq(data_sources)
     tags_str = "[]"
 
-    template = Template(_load_hunt_template())
-
-    rendered = str(template.render(
-        hunt_id=hunt_id,
-        title=title,
-        status="planning",
-        date=datetime.now().strftime("%Y-%m-%d"),
-        hunter=hunter,
-        platform=platform_str,
-        tactics=tactics_str,
-        techniques=techniques_list,
-        data_sources=data_sources_str,
-        tags=tags_str,
-        hypothesis=hypothesis,
-        threat_context=threat_context,
-        actor=actor,
-        behavior=behavior,
-        location=location,
-        evidence=evidence,
-        spawned_from=spawned_from,
-        hypothesis_duration_minutes=hypothesis_duration_minutes,
-        hunt_type=hunt_type,
-    ))
+    try:
+        template = _SANDBOX.from_string(_load_hunt_template(workspace_root))
+        rendered = str(template.render(
+            hunt_id=hunt_id,
+            title=title,
+            status="planning",
+            date=datetime.now().strftime("%Y-%m-%d"),
+            hunter=hunter,
+            platform=platform_str,
+            tactics=tactics_str,
+            techniques=techniques_list,
+            data_sources=data_sources_str,
+            tags=tags_str,
+            hypothesis=hypothesis,
+            threat_context=threat_context,
+            actor=actor,
+            behavior=behavior,
+            location=location,
+            evidence=evidence,
+            spawned_from=spawned_from,
+            hypothesis_duration_minutes=hypothesis_duration_minutes,
+            hunt_type=hunt_type,
+        ))
+    except SecurityError as exc:
+        raise TemplateSecurityError(
+            f"Refusing to render templates/HUNT_TEMPLATE.j2: it tried an unsafe operation ({exc}). "
+            "Workspace templates may only use template variables, not Python internals."
+        ) from exc
 
     if hunt_type:
         rendered = _ensure_frontmatter_field(rendered, "hunt_type", hunt_type)

@@ -183,6 +183,7 @@ def register_hunt_tools(mcp: "FastMCP") -> None:  # type: ignore[name-defined]  
             location=location,
             evidence=evidence,
             hunter=hunter or UNFILLED_HUNTER,
+            workspace_root=workspace,
             spawned_from=research_id,
         )
 

@@ -2,10 +2,13 @@ import { loadConfig } from './config.ts';
 import { loadState, saveState } from './state.ts';
 import {
   listOpenIssues,
-  isCollaborator,
+  hasWritePermission,
+  cachedPermissionCheck,
+  partitionTrustedComments,
   postComment,
   listPRCommentsSince,
-  getPRBranch,
+  getIssue,
+  issueRevision,
 } from './github.ts';
 import { classifyIssue } from './classifier.ts';
 import { implement, implementFeedback } from './implementer.ts';
@@ -17,7 +20,8 @@ const watchMode = args.includes('--watch');
 async function runCycle(config: ReturnType<typeof loadConfig>): Promise<void> {
   const state = loadState();
   const now = new Date().toISOString();
-  const collaboratorCache = new Map<string, boolean>();
+  // Always a real API call, even in dry-run, so dry-run shows the true gate result.
+  const canWrite = cachedPermissionCheck(login => hasWritePermission(config.repo, login));
 
   console.log(`\n[${now}] Starting cycle | repo: ${config.repo}${dryRun ? ' | DRY RUN' : ''}`);
 
@@ -47,16 +51,13 @@ async function runCycle(config: ReturnType<typeof loadConfig>): Promise<void> {
       continue;
     }
 
-    // Security layer 2: collaborator check (cached per cycle)
+    // Security layer 2: author must have effective write access. Mandatory —
+    // the issue text becomes the agent's task, so a triage- or read-level
+    // author (who can still open and label issues) must never reach it.
     const login = issue.user.login;
-    if (config.requireCollaborator) {
-      if (!collaboratorCache.has(login)) {
-        collaboratorCache.set(login, dryRun || isCollaborator(config.repo, login));
-      }
-      if (!collaboratorCache.get(login)) {
-        console.log(`  #${issue.number}: '${login}' is not a collaborator — skip`);
-        continue;
-      }
+    if (!canWrite(login)) {
+      console.log(`  #${issue.number}: '${login}' lacks write permission — skip`);
+      continue;
     }
 
     console.log(`  #${issue.number}: "${issue.title}" — classifying...`);
@@ -72,6 +73,22 @@ async function runCycle(config: ReturnType<typeof loadConfig>): Promise<void> {
         saveState(state);
       }
       continue;
+    }
+
+    // The agent works from the text that was gated and classified. If the
+    // issue changed in the meantime, skip and let the next cycle re-gate it.
+    if (!dryRun) {
+      let current;
+      try {
+        current = getIssue(config.repo, issue.number);
+      } catch (err) {
+        console.error(`  #${issue.number}: could not re-fetch issue — skip`, err);
+        continue;
+      }
+      if (issueRevision(current) !== issueRevision(issue)) {
+        console.log(`  #${issue.number}: changed after classification — skip this cycle`);
+        continue;
+      }
     }
 
     if (!dryRun) {
@@ -114,11 +131,24 @@ async function runCycle(config: ReturnType<typeof loadConfig>): Promise<void> {
       continue;
     }
 
-    console.log(`  PR #${prNumber}: ${newComments.length} new comment(s) — implementing feedback...`);
+    // Security: anyone signed in can comment on a public PR. Only comments
+    // from accounts with write access are forwarded to the agent.
+    const { trusted, ignored } = partitionTrustedComments(newComments, canWrite);
+    for (const c of ignored) {
+      console.log(`  PR #${prNumber}: ignoring comment ${c.id} from '${c.user?.login}' (no write permission)`);
+    }
+    if (trusted.length === 0) {
+      if (!dryRun) {
+        prState.lastCheckedAt = now;
+        saveState(state);
+      }
+      continue;
+    }
+
+    console.log(`  PR #${prNumber}: ${trusted.length} new comment(s) — implementing feedback...`);
 
     try {
-      const branch = getPRBranch(config.repo, prNumber);
-      implementFeedback(prNumber, branch, newComments, config, dryRun);
+      implementFeedback(prNumber, trusted, config, dryRun);
       if (!dryRun) {
         prState.lastCheckedAt = now;
         prState.lastCommentId = Math.max(...newComments.map(c => c.id));
