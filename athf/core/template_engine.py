@@ -29,6 +29,11 @@ related_hunts: []
 {% endif %}findings_count: 0
 findings: []
 ruled_out: []
+technology_domain:{% if technology_domain %} {{ technology_domain }}{% endif %}
+data_sources_available:{% if data_sources_available is not none %} {{ data_sources_available }}{% endif %}
+completed_date:
+output_type:
+output_criticality:
 customer_deliverables: []
 tags: {{ tags }}
 ---
@@ -332,6 +337,8 @@ def render_hunt_template(
     hypothesis_duration_minutes: Optional[float] = None,
     hunt_type: Optional[str] = None,
     workspace_root: Optional[Path] = None,
+    technology_domain: Optional[str] = None,
+    data_sources_available: Optional[bool] = None,
 ) -> str:
     """Render a hunt template with provided metadata.
 
@@ -354,6 +361,8 @@ def render_hunt_template(
         hunt_type: Hunt category (hypothesis | baseline | model-assisted); omitted if None
         workspace_root: Workspace whose ``templates/HUNT_TEMPLATE.j2`` to use;
             defaults to the current directory
+        technology_domain: Technology stack covered (e.g., endpoint); left blank if None
+        data_sources_available: Whether the needed telemetry is available; left blank if None
 
     Returns:
         Rendered hunt markdown content
@@ -374,6 +383,8 @@ def render_hunt_template(
     platform_str = yaml_flow_seq(platform)
     data_sources_str = yaml_flow_seq(data_sources)
     tags_str = "[]"
+
+    data_available_str = None if data_sources_available is None else str(data_sources_available).lower()
 
     try:
         template = _SANDBOX.from_string(_load_hunt_template(workspace_root))
@@ -397,6 +408,8 @@ def render_hunt_template(
             spawned_from=spawned_from,
             hypothesis_duration_minutes=hypothesis_duration_minutes,
             hunt_type=hunt_type,
+            technology_domain=technology_domain,
+            data_sources_available=data_available_str,
         ))
     except SecurityError as exc:
         raise TemplateSecurityError(
@@ -406,6 +419,11 @@ def render_hunt_template(
 
     if hunt_type:
         rendered = _ensure_frontmatter_field(rendered, "hunt_type", hunt_type)
+    # The metrics fields postdate older workspace template snapshots too.
+    if technology_domain:
+        rendered = _ensure_frontmatter_field(rendered, "technology_domain", technology_domain)
+    if data_available_str is not None:
+        rendered = _ensure_frontmatter_field(rendered, "data_sources_available", data_available_str)
 
     # Prose fields. A colon in a title is ordinary ("Technique: Variant") and
     # breaks the document when written bare; the default hunter placeholder

@@ -171,3 +171,36 @@ class TestHuntNew:
         # Verify file exists
         hunt_file = Path(result["file_path"])
         assert hunt_file.exists()
+
+
+class TestHuntNewMetricsFields:
+    """MCP-created hunts carry the fields `athf hunt scorecard gaps` requires."""
+
+    @staticmethod
+    def _frontmatter(result):
+        import yaml
+
+        return yaml.safe_load(Path(result["file_path"]).read_text().split("---", 2)[1])
+
+    def test_explicit_values_written(self, server):
+        result = _call_tool(server, "athf_hunt_new", {
+            "title": "Cloud", "technique": "T1078.004",
+            "technology_domain": "cloud_aws", "data_sources_available": True,
+        })
+        fm = self._frontmatter(result)
+        assert fm["technology_domain"] == "cloud_aws"
+        assert fm["data_sources_available"] is True
+
+    def test_domain_inferred_only_from_given_platform(self, server):
+        fm = self._frontmatter(_call_tool(server, "athf_hunt_new", {
+            "title": "Mac", "technique": "T1059.002", "platform": "macOS",
+        }))
+        assert fm["technology_domain"] == "endpoint"
+        fm = self._frontmatter(_call_tool(server, "athf_hunt_new", {"title": "None", "technique": "T1078.004"}))
+        assert fm["technology_domain"] is None
+
+    def test_invalid_domain_rejected(self, server):
+        result = _call_tool(server, "athf_hunt_new", {
+            "title": "x", "technique": "T1059", "technology_domain": "mainframe",
+        })
+        assert "error" in result
