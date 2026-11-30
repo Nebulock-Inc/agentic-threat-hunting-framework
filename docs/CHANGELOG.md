@@ -5,6 +5,16 @@ All notable changes to the Agentic Threat Hunting Framework (ATHF) will be docum
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.24.1] - 2026-11-30
+
+### Security
+- **Workspace hunt templates can no longer run code.** `athf hunt new` and the MCP `athf_hunt_new` tool rendered `templates/HUNT_TEMPLATE.j2` with an unsandboxed Jinja2 environment, so a template committed to a shared hunt repository could run arbitrary commands as the hunter (for example through `cycler.__init__.__globals__.os`). Templates now render in an immutable Jinja2 sandbox. A template that reaches for Python internals is refused with `TemplateSecurityError` and nothing executes. Ordinary custom templates render as before. The MCP tool now loads the template from the resolved workspace instead of the server's working directory ([#80](https://github.com/Nebulock-Inc/agentic-threat-hunting-framework/pull/80)). **Upgrade if you create hunts in workspaces other people can commit to.**
+- **Automation daemon hardened** (repository tooling under `automation/`, not part of the package). Only issues and PR review comments from accounts with write access reach the agent. The agent runs in an isolated container with no host secrets and no network access except a key-holding Anthropic API proxy. The host checks the agent's commits before pushing them. Releases now publish through a `pypi` environment that requires a reviewer ([#80](https://github.com/Nebulock-Inc/agentic-threat-hunting-framework/pull/80)).
+
+### Fixed
+- **Hunt frontmatter stays valid YAML.** Titles, hunter names and list fields (`platform`, `tactics`, `data_sources`, `techniques`) are quoted on render, so colons, commas, quotes and backslashes no longer change or break the parsed values. Workspace template snapshots from older `athf init` runs get the fix too ([#73](https://github.com/Nebulock-Inc/agentic-threat-hunting-framework/pull/73), [#74](https://github.com/Nebulock-Inc/agentic-threat-hunting-framework/pull/74)).
+- **Docker image builds again.** The Dockerfile no longer copies the removed `requirements.txt` ([#71](https://github.com/Nebulock-Inc/agentic-threat-hunting-framework/pull/71)).
+
 ## [0.24.0] - 2026-10-21
 
 ### Security
