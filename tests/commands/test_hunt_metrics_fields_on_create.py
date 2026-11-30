@@ -18,7 +18,7 @@ from click.testing import CliRunner
 
 from athf.commands.hunt import _missing_metrics_fields, hunt
 from athf.commands.init import init
-from athf.core.technology_domains import TECHNOLOGY_DOMAINS, infer_technology_domain
+from athf.core.metrics_vocabulary import TECHNOLOGY_DOMAINS, infer_technology_domain
 from athf.core.template_engine import render_hunt_template
 
 _SEEDED_HUNTS = Path(__file__).resolve().parents[2] / "athf" / "data" / "hunts" / "production"

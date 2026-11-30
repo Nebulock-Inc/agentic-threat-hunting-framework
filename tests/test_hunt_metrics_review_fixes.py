@@ -166,7 +166,8 @@ class TestHuntDirectory:
 
         result = CliRunner().invoke(hunt, ["metrics", "--period", "2025-Q1"])
         assert result.exit_code == 1
-        assert "../hunt-vault/hunts/production" in result.output
+        assert "./hunts/production" in result.output
+        assert "hunt-vault" not in result.output
         assert "agentic-threat-hunting-framework" not in result.output
 
     def test_invalid_period_exits_nonzero(self, tmp_path: Path, monkeypatch) -> None:

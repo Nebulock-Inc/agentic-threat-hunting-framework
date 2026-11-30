@@ -160,7 +160,7 @@ def register_hunt_tools(mcp: "FastMCP") -> None:  # type: ignore[name-defined]  
         data_sources_available: Optional[bool] = None,
     ) -> str:
         from athf.core.hunt_manager import HuntManager
-        from athf.core.technology_domains import TECHNOLOGY_DOMAINS, infer_technology_domain
+        from athf.core.metrics_vocabulary import TECHNOLOGY_DOMAINS, infer_technology_domain
         from athf.core.template_engine import render_hunt_template
         from athf.core.verdicts import UNFILLED_HUNTER
 

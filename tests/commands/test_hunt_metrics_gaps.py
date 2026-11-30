@@ -59,8 +59,8 @@ class TestHuntMetricsGaps:
         result = CliRunner().invoke(hunt, ["metrics", "gaps"])
 
         assert "NameError" not in result.output, result.output
-        # One of two hunts is complete -> 50% < 80% threshold -> exit 1.
-        assert result.exit_code == 1, result.output
+        # Reporting alone never fails; gates are opt-in (--strict / --min-completion).
+        assert result.exit_code == 0, result.output
         assert "H-9002" in result.output  # the hunt with gaps is reported
 
     def test_gaps_strict_exits_nonzero_on_any_gap(self, tmp_path, monkeypatch):
@@ -83,3 +83,37 @@ class TestHuntMetricsGaps:
         assert "NameError" not in result.output, result.output
         payload = json.loads(result.output)
         assert payload  # non-empty JSON object/array
+
+
+class TestGapsExitCodesAndVocabulary:
+    def test_min_completion_gate(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("ATHF_HUNT_DIR", str(_seed(tmp_path)))  # 1 of 2 complete -> 50%
+
+        assert CliRunner().invoke(hunt, ["metrics", "gaps", "--min-completion", "50"]).exit_code == 0
+        assert CliRunner().invoke(hunt, ["metrics", "gaps", "--min-completion", "51"]).exit_code == 1
+
+    def test_min_completion_out_of_range_is_usage_error(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("ATHF_HUNT_DIR", str(_seed(tmp_path)))
+
+        assert CliRunner().invoke(hunt, ["metrics", "gaps", "--min-completion", "101"]).exit_code == 2
+
+    def test_out_of_vocabulary_values_are_gaps(self, tmp_path, monkeypatch):
+        import json
+
+        prod = tmp_path / "hunts" / "production" / "2025" / "Q1"
+        prod.mkdir(parents=True)
+        bad = (_COMPLETE.replace("H-9001", "H-9003")
+               .replace("hunt_type: hypothesis", "hunt_type: banana")
+               .replace("technology_domain: endpoint", "technology_domain: mainframe")
+               .replace("output_type: detection", "output_type: vibes")
+               .replace("output_criticality: high", "output_criticality: spicy"))
+        (prod / "H-9003.md").write_text(bad)
+        # Case/separator variants of hunt_type are accepted, matching `hunt stats`.
+        ok = _COMPLETE.replace("H-9001", "H-9004").replace("hunt_type: hypothesis", "hunt_type: Model_Assisted")
+        (prod / "H-9004.md").write_text(ok)
+        monkeypatch.setenv("ATHF_HUNT_DIR", str(tmp_path / "hunts" / "production"))
+
+        result = CliRunner().invoke(hunt, ["metrics", "gaps", "--format", "json"])
+        gaps = {g["hunt_id"]: sorted(g["missing_fields"]) for g in json.loads(result.output)["gaps"]}
+
+        assert gaps == {"H-9003": ["hunt_type", "output_criticality", "output_type", "technology_domain"]}

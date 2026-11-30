@@ -19,7 +19,7 @@ from athf.core.hunt_manager import HuntManager
 from athf.core.hunt_metrics import parse_hunt_frontmatter
 from athf.core.hunt_parser import hunt_file_warnings, validate_hunt_file
 from athf.core.hunt_types import DEFAULT_HUNT_TYPE, HUNT_TYPE_DESCRIPTIONS, HUNT_TYPES, UNCATEGORIZED_LABEL
-from athf.core.technology_domains import TECHNOLOGY_DOMAINS, infer_technology_domain
+from athf.core.metrics_vocabulary import TECHNOLOGY_DOMAINS, infer_technology_domain
 from athf.core.template_engine import render_hunt_template
 from athf.core.verdicts import UNFILLED_HUNTER, VERDICTS
 from athf.utils.validation import validate_hunt_id, validate_research_id
@@ -1776,12 +1776,19 @@ def metrics(
 
 @metrics.command()
 @click.option("--format", "output_format", type=click.Choice(["text", "json", "csv"]), default="text", help="Output format")
-@click.option("--strict", is_flag=True, help="Exit 1 on ANY missing field (for CI/CD)")
-def gaps(output_format: str, strict: bool) -> None:
+@click.option("--strict", is_flag=True, help="Exit 1 on ANY missing or invalid field (for CI/CD)")
+@click.option(
+    "--min-completion",
+    type=click.IntRange(0, 100),
+    default=None,
+    help="Exit 1 if fewer than this percentage of hunts are complete (for CI/CD)",
+)
+def gaps(output_format: str, strict: bool, min_completion: Optional[int]) -> None:
     """Check for missing metrics fields across all hunts.
 
     \b
-    Scans hunt files for missing required metrics fields:
+    Scans hunt files for missing or invalid required metrics fields
+    (a value outside a field's vocabulary counts as a gap):
     • technology_domain - Technology stack coverage
     • hunt_type - Hunt methodology
     • data_sources_available - Telemetry availability (true or false)
@@ -1803,10 +1810,14 @@ def gaps(output_format: str, strict: bool) -> None:
       # CI/CD mode (strict validation)
       athf hunt metrics gaps --strict
 
+      # CI/CD mode (allow some backlog)
+      athf hunt metrics gaps --min-completion 80
+
     \b
     Exit codes:
-      • 0 - All hunts complete OR completion ≥80% (non-strict)
-      • 1 - Gaps found AND completion <80% OR --strict mode
+      • 0 - Report produced (gaps alone never fail without a gate flag)
+      • 1 - --strict and any hunt has gaps, or completion below --min-completion,
+            or no hunt file could be parsed, or the hunt directory is missing
 
     \b
     Use this to:
@@ -1860,10 +1871,13 @@ def gaps(output_format: str, strict: bool) -> None:
     # Output results based on format
     _output_gaps_report(output_format, total_hunts, hunts_with_gaps, completion_pct, field_gap_counts, gap_records)
 
-    # Exit code logic
+    # Exit code logic: reporting never fails on its own; gates are opt-in.
+    # Hunt files that all failed to parse are an error, not a clean report.
+    if total_hunts == 0:
+        raise click.exceptions.Exit(1)
     if strict and hunts_with_gaps > 0:
         raise click.exceptions.Exit(1)
-    elif completion_pct < 80:
+    if min_completion is not None and completion_pct < min_completion:
         raise click.exceptions.Exit(1)
 
 
@@ -1879,9 +1893,8 @@ def _resolve_metrics_hunt_dir() -> Path:
     if hunt_dir is None:
         console.print("[bold red]Error:[/bold red] Could not find hunt directory")
         console.print("\n[dim]Searched:[/dim]")
-        console.print("  • ./hunts/production (current directory)")
-        console.print("  • ../hunt-vault/hunts/production (sibling hunt-vault checkout)")
-        console.print("  • ~/athf/hunt-vault/hunts/production (home directory)")
+        console.print("  • ./hunts/production")
+        console.print("  • ./hunts")
         console.print("\n💡 Tips:")
         console.print("  • Run from the repository root")
         console.print("  • Or set ATHF_HUNT_DIR=/path/to/hunts/production")
@@ -1899,6 +1912,7 @@ def _missing_metrics_fields(frontmatter: Dict[str, Any]) -> List[str]:
     if frontmatter.get("status") != "completed":
         required = [f for f in REQUIRED_METRICS_FIELDS if f not in COMPLETION_ONLY_METRICS_FIELDS]
     from athf.core.hunt_metrics import parse_data_available
+    from athf.core.metrics_vocabulary import is_valid_metrics_value
 
     missing = []
     for field in required:
@@ -1908,6 +1922,9 @@ def _missing_metrics_fields(frontmatter: Dict[str, Any]) -> List[str]:
             if parse_data_available(value) is None:
                 missing.append(field)
         elif value is None or value == "":
+            missing.append(field)
+        elif not is_valid_metrics_value(field, value):
+            # Out-of-vocabulary values would become their own metrics bucket.
             missing.append(field)
     return missing
 
@@ -1975,8 +1992,8 @@ def _output_gaps_report(
                 console.print(f"   {field}: {count} hunts")
             console.print()
 
-            console.print("[bold]❌ Hunts with Missing Fields:[/bold]")
+            console.print("[bold]❌ Hunts with Missing or Invalid Fields:[/bold]")
             for record in gap_records:
                 console.print(f"   [cyan]{record['period']} {record['hunt_id']}[/cyan]")
-                console.print(f"      Missing: {', '.join(record['missing_fields'])}")
+                console.print(f"      Missing or invalid: {', '.join(record['missing_fields'])}")
             console.print()

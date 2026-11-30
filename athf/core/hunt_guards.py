@@ -31,14 +31,12 @@ def find_hunt_directory() -> Optional[Path]:
             raise ValueError(f"ATHF_HUNT_DIR is set but is not a directory: {env_dir}")
         return env_path
 
-    # Current directory (running from repo root)
+    # Workspace hunts, relative to the workspace root (the cwd, like every other
+    # athf command). production/ is preferred so scratch hunts under hunts/test/
+    # don't count toward metrics; a workspace without that layout uses hunts/.
+    # Other checkouts are reached with ATHF_HUNT_DIR, never by guessing paths.
     candidates.append(Path("hunts/production"))
-
-    # Sibling hunt-vault checkout (running from another repo in same parent)
-    candidates.append(Path("../hunt-vault/hunts/production"))
-
-    # Home-directory checkout (~/athf/hunt-vault/hunts/production)
-    candidates.append(Path.home() / "athf" / "hunt-vault" / "hunts" / "production")
+    candidates.append(Path("hunts"))
 
     for candidate in candidates:
         if candidate.exists() and candidate.is_dir():

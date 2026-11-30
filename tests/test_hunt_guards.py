@@ -454,35 +454,35 @@ class TestFindHuntDirectory:
         # Function returns relative path, resolve it for comparison
         assert result.resolve() == hunt_dir
 
-    def test_finds_sibling_hunt_vault(self, tmp_path, monkeypatch):
-        """Find ../hunt-vault/hunts/production."""
-        work_dir = tmp_path / "detect-vault"
-        hunt_dir = tmp_path / "hunt-vault" / "hunts" / "production"
+    def test_falls_back_to_hunts_root(self, tmp_path, monkeypatch):
+        """A workspace without the production/ layout scans hunts/."""
+        hunt_dir = tmp_path / "hunts"
+        hunt_dir.mkdir()
 
-        work_dir.mkdir()
-        hunt_dir.mkdir(parents=True)
-
-        monkeypatch.chdir(work_dir)
+        monkeypatch.chdir(tmp_path)
         monkeypatch.delenv('ATHF_HUNT_DIR', raising=False)
-        monkeypatch.setattr(Path, 'home', lambda: tmp_path / "fakehome")
-        result = find_hunt_directory()
-        # Function returns relative path, resolve it for comparison
-        assert result.resolve() == hunt_dir
+        assert find_hunt_directory().resolve() == hunt_dir
 
-    def test_finds_home_directory(self, tmp_path, monkeypatch):
-        """Find ~/athf/hunt-vault/hunts/production."""
-        hunt_dir = tmp_path / "athf" / "hunt-vault" / "hunts" / "production"
-        hunt_dir.mkdir(parents=True)
+    def test_prefers_production_over_hunts_root(self, tmp_path, monkeypatch):
+        """Scratch hunts under hunts/test/ stay out of metrics when production/ exists."""
+        (tmp_path / "hunts" / "test").mkdir(parents=True)
+        (tmp_path / "hunts" / "production").mkdir(parents=True)
 
-        # Ensure no local or sibling directories exist
-        work_dir = tmp_path / "workdir"
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.delenv('ATHF_HUNT_DIR', raising=False)
+        assert find_hunt_directory().resolve() == tmp_path / "hunts" / "production"
+
+    def test_does_not_guess_other_checkouts(self, tmp_path, monkeypatch):
+        """Sibling and home-directory hunt-vault layouts are internal; never searched."""
+        work_dir = tmp_path / "detect-vault"
         work_dir.mkdir()
+        (tmp_path / "hunt-vault" / "hunts" / "production").mkdir(parents=True)
+        (tmp_path / "athf" / "hunt-vault" / "hunts" / "production").mkdir(parents=True)
 
         monkeypatch.chdir(work_dir)
         monkeypatch.delenv('ATHF_HUNT_DIR', raising=False)
         monkeypatch.setattr(Path, 'home', lambda: tmp_path)
-        result = find_hunt_directory()
-        assert result == hunt_dir
+        assert find_hunt_directory() is None
 
     def test_env_var_priority(self, tmp_path, monkeypatch):
         """ATHF_HUNT_DIR takes priority."""
@@ -509,7 +509,7 @@ class TestFindHuntDirectory:
         assert result is None
 
     def test_skips_non_directory(self, tmp_path, monkeypatch):
-        """Skip if path exists but is not a directory."""
+        """A non-directory hunts/production is skipped in favor of hunts/."""
         fake_dir = tmp_path / "hunts" / "production"
         fake_dir.parent.mkdir(parents=True)
         fake_dir.touch()  # Create as file, not directory
@@ -518,7 +518,7 @@ class TestFindHuntDirectory:
         monkeypatch.delenv('ATHF_HUNT_DIR', raising=False)
         monkeypatch.setattr(Path, 'home', lambda: tmp_path / "fakehome")
         result = find_hunt_directory()
-        assert result is None
+        assert result.resolve() == tmp_path / "hunts"
 
 
 # Integration test
