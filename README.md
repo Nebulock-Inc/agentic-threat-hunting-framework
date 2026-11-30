@@ -286,7 +286,7 @@ it is not part of the `athf` CLI, so it does not belong in the shell block above
 /gates --hunt H-0001
 ```
 
-### Hunt Metrics Tracking (NEW in v0.24.0)
+### Hunt Metrics Tracking (NEW in v0.25.0)
 
 "Measure the Hunt" framework with 9 starter metrics: outputs (detections, incidents, control gaps), coverage (tactics, data availability, technologies), and operations (duration, repeats, backlog).
 
@@ -307,17 +307,18 @@ athf hunt scorecard --period 2026-Q4 --drill-down detections
 athf hunt scorecard gaps              # Human-readable report
 athf hunt scorecard gaps --strict     # Exit 1 if any gaps (CI/CD mode)
 athf hunt scorecard gaps --format csv # Export for backfill
+athf hunt scorecard gaps --min-completion 80  # Exit 1 below 80% complete
 ```
 
-**Required fields (6):**
+**Metrics fields (6):** `athf hunt new` writes all six. The last three are required once a hunt's `status` is `completed`. Values outside a field's vocabulary are reported as gaps.
 
 | Field | Values |
 |-------|--------|
-| `technology_domain` | `endpoint`, `cloud_aws`, `identity` |
-| `hunt_type` | `hypothesis_driven`, `baseline_driven`, `model_assisted` |
-| `data_sources_available` | Telemetry description or `false` |
+| `technology_domain` | `endpoint`, `cloud_aws`, `cloud_azure`, `cloud_gcp`, `identity`, `network`, `saas`, `kubernetes`, `containers` |
+| `hunt_type` | `hypothesis`, `baseline`, `model-assisted` |
+| `data_sources_available` | `true` or `false` (list the sources themselves under `data_sources`) |
 | `completed_date` | `YYYY-MM-DD` |
-| `output_type` | `detection`, `finding`, `control_gap`, `negative_finding` |
+| `output_type` | `detection`, `finding`, `control_gap`, `negative_finding`, `inconclusive` |
 | `output_criticality` | `critical`, `high`, `medium`, `low`, `info` |
 
 ### ATT&CK Data Management (NEW in v0.11.0)
