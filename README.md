@@ -286,6 +286,40 @@ it is not part of the `athf` CLI, so it does not belong in the shell block above
 /gates --hunt H-0001
 ```
 
+### Hunt Metrics Tracking (NEW in v0.24.0)
+
+"Measure the Hunt" framework with 9 starter metrics: outputs (detections, incidents, control gaps), coverage (tactics, data availability, technologies), and operations (duration, repeats, backlog).
+
+```bash
+# View quarterly metrics
+athf hunt scorecard --period 2026-Q4
+
+# Year-at-a-glance (all 4 quarters)
+athf hunt scorecard --year 2024
+
+# Quarter-over-quarter comparison
+athf hunt scorecard --period 2026-Q4 --compare 2026-Q3
+
+# Drill down to detections or high-impact hunts
+athf hunt scorecard --period 2026-Q4 --drill-down detections
+
+# Check metrics field completeness
+athf hunt scorecard gaps              # Human-readable report
+athf hunt scorecard gaps --strict     # Exit 1 if any gaps (CI/CD mode)
+athf hunt scorecard gaps --format csv # Export for backfill
+```
+
+**Required fields (6):**
+
+| Field | Values |
+|-------|--------|
+| `technology_domain` | `endpoint`, `cloud_aws`, `identity` |
+| `hunt_type` | `hypothesis_driven`, `baseline_driven`, `model_assisted` |
+| `data_sources_available` | Telemetry description or `false` |
+| `completed_date` | `YYYY-MM-DD` |
+| `output_type` | `detection`, `finding`, `control_gap`, `negative_finding` |
+| `output_criticality` | `critical`, `high`, `medium`, `low`, `info` |
+
 ### ATT&CK Data Management (NEW in v0.11.0)
 
 ```bash
