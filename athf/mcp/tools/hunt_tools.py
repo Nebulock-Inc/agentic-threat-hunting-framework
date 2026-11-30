@@ -156,8 +156,11 @@ def register_hunt_tools(mcp: "FastMCP") -> None:  # type: ignore[name-defined]  
         evidence: Optional[str] = None,
         hunter: Optional[str] = None,
         research_id: Optional[str] = None,
+        technology_domain: Optional[str] = None,
+        data_sources_available: Optional[bool] = None,
     ) -> str:
         from athf.core.hunt_manager import HuntManager
+        from athf.core.technology_domains import TECHNOLOGY_DOMAINS, infer_technology_domain
         from athf.core.template_engine import render_hunt_template
         from athf.core.verdicts import UNFILLED_HUNTER
 
@@ -168,6 +171,13 @@ def register_hunt_tools(mcp: "FastMCP") -> None:  # type: ignore[name-defined]  
         tactics_list = [tactic] if tactic else None
         platform_list = [platform] if platform else None
         data_source_list = [data_source] if data_source else None
+
+        if technology_domain and technology_domain not in TECHNOLOGY_DOMAINS:
+            return _json_result({
+                "error": f"Invalid technology_domain {technology_domain!r}; expected one of {list(TECHNOLOGY_DOMAINS)}"
+            })
+        if not technology_domain and platform_list:
+            technology_domain = infer_technology_domain(platform_list)
 
         content = render_hunt_template(
             hunt_id=hunt_id,
@@ -184,6 +194,8 @@ def register_hunt_tools(mcp: "FastMCP") -> None:  # type: ignore[name-defined]  
             evidence=evidence,
             hunter=hunter or UNFILLED_HUNTER,
             spawned_from=research_id,
+            technology_domain=technology_domain,
+            data_sources_available=data_sources_available,
         )
 
         from datetime import datetime

@@ -15,7 +15,7 @@ findings: []  # Verdict-tagged findings: confirmed | suspected. Each entry: subj
 ruled_out: []  # Results that closed the question: attempted_not_vulnerable | benign | inconclusive. Each entry: subject, verdict, reason (attempted_not_vulnerable also requires control naming the control that held)
 # Required metrics fields (for `athf hunt metrics gaps` tracking)
 technology_domain: # Options: endpoint | cloud_aws | cloud_azure | cloud_gcp | identity | network | saas | kubernetes | containers
-data_sources_available: # Set to true if telemetry is available, false if not, or describe: "EDR process telemetry, CloudTrail logs"
+data_sources_available: # true or false: is the telemetry this hunt needs available? (list the sources themselves under data_sources)
 completed_date: # YYYY-MM-DD when hunt was completed (required for metrics tracking)
 output_type: # Options: detection | finding | control_gap | negative_finding | inconclusive
 output_criticality: # Options: critical | high | medium | low | info

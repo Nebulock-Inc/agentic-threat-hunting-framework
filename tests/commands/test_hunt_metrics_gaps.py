@@ -22,7 +22,7 @@ status: completed
 date: 2025-01-01
 technology_domain: endpoint
 hunt_type: hypothesis
-data_sources_available: EDR process telemetry
+data_sources_available: true
 completed_date: 2025-01-02
 output_type: detection
 output_criticality: high

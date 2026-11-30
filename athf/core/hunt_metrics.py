@@ -6,7 +6,6 @@ Computes quarterly metrics from hunt frontmatter.
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
-import re
 import statistics
 from typing import Any, Dict, List, Optional, TYPE_CHECKING
 import yaml
@@ -93,9 +92,6 @@ def parse_hunt_frontmatter(file_path: Path) -> Optional[Dict[str, Any]]:
         return None
 
 
-_FALSEY_STRINGS = {"", "false", "no", "none", "n/a", "null", "0"}
-
-
 def _label(meta: Dict[str, Any], key: str) -> str:
     """Bucket label for a categorical field; blank/None collapses to 'unknown'.
 
@@ -110,12 +106,26 @@ def _label(meta: Dict[str, Any], key: str) -> str:
 
 _TRUTHY_STRINGS = {"true", "yes", "y", "1"}
 
-# Phrases that, when they *open* the value, state that data is absent
-# ("none - no telemetry", "No data for macOS"). Matched only as a leading word
-# so a caveated source list like "Sysmon (some fields missing)" still counts.
-_NEGATIVE_DATA_PREFIX = re.compile(
-    r"^(none|unavailable|not available|no data|no telemetry|missing)\b"
-)
+# ``data_sources_available`` is a boolean: "could this hunt see the telemetry
+# its hypothesis needs?" The names of the sources belong in ``data_sources``.
+# Quoted spellings of a boolean are tolerated; anything else (a free-text
+# source list, "none - no telemetry") is not a value we can count, so it is
+# reported as a gap rather than guessed at.
+_DATA_AVAILABLE_TRUE = {"true", "yes"}
+_DATA_AVAILABLE_FALSE = {"false", "no"}
+
+
+def parse_data_available(value: Any) -> Optional[bool]:
+    """Parse ``data_sources_available``; ``None`` means absent or not a boolean."""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        normalized = value.strip().lower()
+        if normalized in _DATA_AVAILABLE_TRUE:
+            return True
+        if normalized in _DATA_AVAILABLE_FALSE:
+            return False
+    return None
 
 
 def _as_list(value: Any) -> List[Any]:
@@ -146,17 +156,8 @@ def _is_excluded(meta: Dict[str, Any]) -> bool:
 
 
 def _has_data_available(value: Any) -> bool:
-    """Interpret ``data_sources_available`` (bool, string, or list of sources)."""
-    if isinstance(value, bool):
-        return value
-    if isinstance(value, str):
-        normalized = value.strip().lower()
-        if not normalized or normalized in _FALSEY_STRINGS:
-            return False
-        return not _NEGATIVE_DATA_PREFIX.match(normalized)
-    if isinstance(value, list):
-        return len(value) > 0
-    return False
+    """True only for an explicit boolean yes; invalid values never count."""
+    return parse_data_available(value) is True
 
 
 def true_positive_count(meta: Dict[str, Any], registry: Any = None) -> int:

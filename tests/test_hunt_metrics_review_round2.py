@@ -13,6 +13,7 @@ from athf.commands.hunt import hunt
 from athf.core.hunt_guards import check_negative_durations
 from athf.core.hunt_metrics import (
     _has_data_available,
+    parse_data_available,
     _parse_date_field,
     calculate_metrics,
     format_metrics,
@@ -114,24 +115,32 @@ class TestScalarFields:
 
 
 class TestDataAvailable:
-    @pytest.mark.parametrize("value", [
-        "Sysmon, CloudTrail (some fields missing)",
-        "EDR process telemetry; DNS unavailable on legacy hosts",
-        "Okta logs, none of the gaps matter",
-    ])
-    def test_caveated_source_lists_count_as_available(self, value: str) -> None:
+    """``data_sources_available`` is a boolean; free text is invalid, not guessed."""
+
+    @pytest.mark.parametrize("value", [True, "true", "True", "yes"])
+    def test_boolean_yes_counts_as_available(self, value) -> None:
+        assert parse_data_available(value) is True
         assert _has_data_available(value) is True
 
+    @pytest.mark.parametrize("value", [False, "false", "no"])
+    def test_boolean_no_counts_as_unavailable(self, value) -> None:
+        assert parse_data_available(value) is False
+        assert _has_data_available(value) is False
+
     @pytest.mark.parametrize("value", [
+        "EDR process telemetry",
+        "EDR: none",
+        "partial",
         "none - no telemetry",
-        "None",
-        "missing",
         "unavailable",
-        "not available",
-        "No data for macOS",
-        "no telemetry",
+        ["EDR"],
+        [],
+        None,
+        "",
+        1,
     ])
-    def test_negative_statements_count_as_unavailable(self, value: str) -> None:
+    def test_non_boolean_values_are_invalid(self, value) -> None:
+        assert parse_data_available(value) is None
         assert _has_data_available(value) is False
 
 

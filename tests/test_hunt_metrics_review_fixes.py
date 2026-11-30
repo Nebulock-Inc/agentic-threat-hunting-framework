@@ -93,14 +93,14 @@ class TestBlankFields:
         assert m.by_criticality == {"unknown": 1}
         assert "1 hunts missing output_type" in format_metrics(m)
 
-    @pytest.mark.parametrize("value", ['"false"', '"no"', '"False"', "false", "[]", "''"])
+    @pytest.mark.parametrize("value", ['"false"', '"no"', '"False"', "false", "[]", "''", '"EDR process telemetry"', "[edr]"])
     def test_falsey_data_available_not_counted(self, tmp_path: Path, value: str) -> None:
         prod = _workspace(tmp_path)
         _hunt(prod, "H-0001", _completed(f"data_sources_available: {value}\n"))
 
         assert calculate_metrics(prod, *Q1, "2025-Q1").data_available_pct == 0
 
-    @pytest.mark.parametrize("value", ["true", '"EDR process telemetry"', "[edr]"])
+    @pytest.mark.parametrize("value", ["true", '"yes"', "True"])
     def test_truthy_data_available_counted(self, tmp_path: Path, value: str) -> None:
         prod = _workspace(tmp_path)
         _hunt(prod, "H-0001", _completed(f"data_sources_available: {value}\n"))

@@ -11,7 +11,7 @@ import click
 import yaml
 from rich import box
 from rich.console import Console
-from rich.prompt import Prompt
+from rich.prompt import Confirm, Prompt
 from rich.table import Table
 
 from athf.core.attack_matrix import get_technique
@@ -19,6 +19,7 @@ from athf.core.hunt_manager import HuntManager
 from athf.core.hunt_metrics import parse_hunt_frontmatter
 from athf.core.hunt_parser import hunt_file_warnings, validate_hunt_file
 from athf.core.hunt_types import DEFAULT_HUNT_TYPE, HUNT_TYPE_DESCRIPTIONS, HUNT_TYPES, UNCATEGORIZED_LABEL
+from athf.core.technology_domains import TECHNOLOGY_DOMAINS, infer_technology_domain
 from athf.core.template_engine import render_hunt_template
 from athf.core.verdicts import UNFILLED_HUNTER, VERDICTS
 from athf.utils.validation import validate_hunt_id, validate_research_id
@@ -174,6 +175,18 @@ def hunt() -> None:
     default=None,
     help=f"Hunt category (default: {DEFAULT_HUNT_TYPE}). Reported by `athf hunt stats --by hunt_type`.",
 )
+@click.option(
+    "--technology-domain",
+    type=click.Choice(list(TECHNOLOGY_DOMAINS)),
+    default=None,
+    help="Technology stack covered (default: inferred from --platform when unambiguous). Used by `athf hunt metrics`.",
+)
+@click.option(
+    "--data-sources-available/--no-data-sources-available",
+    "data_sources_available",
+    default=None,
+    help="Whether the telemetry this hunt needs is available. Used by `athf hunt metrics`.",
+)
 @click.option("--test", is_flag=True, help="Create as test hunt (hunts/test/...) instead of production")
 @click.option("--non-interactive", is_flag=True, help="Skip interactive prompts")
 @click.option("--hypothesis", help="Full hypothesis statement")
@@ -197,6 +210,8 @@ def new(
     platform: Tuple[str, ...],
     data_source: Tuple[str, ...],
     hunt_type: Optional[str],
+    technology_domain: Optional[str],
+    data_sources_available: Optional[bool],
     test: bool,
     non_interactive: bool,
     hypothesis: Optional[str],
@@ -295,6 +310,10 @@ def new(
         hunt_platforms = list(platform) if platform else ["Windows"]
         hunt_data_sources = list(data_source) if data_source else ["SIEM", "EDR"]
         hunt_type = hunt_type or DEFAULT_HUNT_TYPE
+        # Infer only from platforms the user actually named: the ["Windows"]
+        # fallback above would otherwise stamp cloud hunts as "endpoint".
+        if not technology_domain and platform:
+            technology_domain = infer_technology_domain(platform)
     else:
         # Interactive prompts
         console.print("\n[bold]🔍 Let's build your hypothesis:[/bold]")
@@ -341,6 +360,24 @@ def new(
                 console.print(f"   [cyan]{name}[/cyan] — {HUNT_TYPE_DESCRIPTIONS[name]}")
             hunt_type = Prompt.ask("   Hunt Type", choices=list(HUNT_TYPES), default=DEFAULT_HUNT_TYPE)
 
+        # Metrics fields — read by `athf hunt metrics gaps`.
+        if not technology_domain:
+            console.print("\n8. Technology Domain:")
+            console.print(f"   Options: [cyan]{', '.join(TECHNOLOGY_DOMAINS)}[/cyan]")
+            inferred_domain = infer_technology_domain(hunt_platforms)
+            if inferred_domain:
+                technology_domain = Prompt.ask(
+                    "   Technology Domain", choices=list(TECHNOLOGY_DOMAINS), default=inferred_domain
+                )
+            else:
+                # No default: Rich returns None on Enter when default=None,
+                # which would skip the choice check and leave the field blank.
+                technology_domain = Prompt.ask("   Technology Domain", choices=list(TECHNOLOGY_DOMAINS))
+        if data_sources_available is None:
+            data_sources_available = Confirm.ask(
+                "\n9. Is the telemetry this hunt needs available?", default=True
+            )
+
     hunt_hunter = hunter or config.get("hunter") or UNFILLED_HUNTER
 
     # Render template
@@ -361,6 +398,8 @@ def new(
         spawned_from=research,
         hypothesis_duration_minutes=hypothesis_duration,
         hunt_type=hunt_type,
+        technology_domain=technology_domain,
+        data_sources_available=data_sources_available,
     )
 
     # Write hunt file using hierarchical directory structure
@@ -379,6 +418,20 @@ def new(
         f.write(hunt_content)
 
     console.print(f"\n[bold green]✅ Created {hunt_id}: {hunt_title}[/bold green]")
+
+    unset_metrics = [
+        flag
+        for flag, value in (
+            ("--technology-domain", technology_domain),
+            ("--data-sources-available / --no-data-sources-available", data_sources_available),
+        )
+        if value is None
+    ]
+    if unset_metrics:
+        console.print(
+            "[yellow]Metrics fields left blank (will show in `athf hunt metrics gaps`): "
+            f"set {', '.join(unset_metrics)} or edit the frontmatter.[/yellow]"
+        )
 
     # Link hunt back to research document (issue #14)
     if research:
@@ -1731,7 +1784,7 @@ def gaps(output_format: str, strict: bool) -> None:
     Scans hunt files for missing required metrics fields:
     • technology_domain - Technology stack coverage
     • hunt_type - Hunt methodology
-    • data_sources_available - Telemetry availability
+    • data_sources_available - Telemetry availability (true or false)
     • completed_date - Hunt completion date
     • output_type - Output classification
     • output_criticality - Severity assessment
@@ -1845,7 +1898,18 @@ def _missing_metrics_fields(frontmatter: Dict[str, Any]) -> List[str]:
     required = REQUIRED_METRICS_FIELDS
     if frontmatter.get("status") != "completed":
         required = [f for f in REQUIRED_METRICS_FIELDS if f not in COMPLETION_ONLY_METRICS_FIELDS]
-    return [f for f in required if frontmatter.get(f) is None or frontmatter.get(f) == ""]
+    from athf.core.hunt_metrics import parse_data_available
+
+    missing = []
+    for field in required:
+        value = frontmatter.get(field)
+        if field == "data_sources_available":
+            # A free-text value can't be counted as yes/no, so it is a gap too.
+            if parse_data_available(value) is None:
+                missing.append(field)
+        elif value is None or value == "":
+            missing.append(field)
+    return missing
 
 
 def _output_gaps_report(
