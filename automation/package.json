@@ -4,6 +4,9 @@
   "scripts": {
     "start": "bun run loop.ts --watch",
     "once": "bun run loop.ts --once",
-    "dry-run": "bun run loop.ts --dry-run"
+    "dry-run": "bun run loop.ts --dry-run",
+    "sandbox:setup": "bun run sandbox-setup.ts",
+    "test": "bun test",
+    "sandbox:smoke": "bun run sandbox-smoke.ts"
   }
 }

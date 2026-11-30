@@ -16,6 +16,10 @@ jobs:
   build-and-publish:
     name: Build and Publish to PyPI
     runs-on: ubuntu-latest
+    # Deployment gate: configure required reviewers on the `pypi` environment
+    # and keep PYPI_API_TOKEN as an environment secret, so publishing a release
+    # alone can't upload to PyPI.
+    environment: pypi
 
     permissions:
       contents: read

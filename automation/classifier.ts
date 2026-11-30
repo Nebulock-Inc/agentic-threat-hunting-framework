@@ -1,10 +1,19 @@
 import { execFileSync } from 'child_process';
+import { mkdtempSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
 import type { Issue } from './github.ts';
 import type { Config } from './config.ts';
 
 export interface ClassificationResult {
   ready: boolean;
   reasoning: string;
+}
+
+let _emptyDir: string | undefined;
+function emptyDir(): string {
+  _emptyDir ??= mkdtempSync(join(tmpdir(), 'athf-classifier-'));
+  return _emptyDir;
 }
 
 export async function classifyIssue(issue: Issue, config: Config): Promise<ClassificationResult> {
@@ -27,9 +36,13 @@ ${issue.body?.trim() || '(no body provided)'}
 ---END ISSUE DATA---`;
 
   try {
-    const output = execFileSync('claude', ['-p', prompt], {
+    // No tools: the classifier reads untrusted issue text, and its reasoning is
+    // posted back as a public comment, so it must not be able to read files or
+    // run commands. An empty cwd keeps project context out too.
+    const output = execFileSync('claude', ['-p', '--tools', '', prompt], {
       encoding: 'utf-8',
       timeout: 30_000,
+      cwd: emptyDir(),
     });
 
     const match = output.match(/\{[\s\S]*?"ready"[\s\S]*?\}/);
