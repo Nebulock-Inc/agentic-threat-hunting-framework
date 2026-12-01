@@ -141,6 +141,22 @@ GATES ensures you deploy the right detections the right way, avoiding alert fati
 
 **Read more:** [.claude/skills/gates/README.md](https://github.com/Nebulock-Inc/agentic-threat-hunting-framework/blob/main/.claude/skills/gates/README.md)
 
+## ATHF and ADEF
+
+Hunting and detection engineering need to share what they learn. When a hunt finds behavior worth detecting, the detection engineer should get the queries, the evidence, and the context about what turned out to be normal.
+
+ATHF is one half of that loop. [ADEF](https://github.com/Nebulock-Inc/agentic-detection-engineering-framework), the [Agentic Detection Engineering Framework](https://nebulock.io/blog/agentic-detection-engineering-framework), is the other. ADEF gives every detection a journal and a lifecycle, so each threshold, tuning decision, and keep-or-retire call has a written reason the next engineer can read.
+
+| | ATHF | ADEF |
+|---|---|---|
+| **Lifecycle** | LOCK (Learn → Observe → Check → Keep) | FORGE (Find → Observe → Refine → Govern → Evolve) |
+| **Unit of work** | a hunt (`H-XXXX`) | a detection (`D-XXXX`) |
+| **Answers** | "Is this active in our environment?" | "How do we codify this so it pages someone?" |
+
+The [GATES Method](#gates-method-hunt-to-detection-promotion-validation) connects them. It decides whether a hunt finding should become a detection and writes that reasoning into a GATES document, which `adef hunt-promote --gates` imports. Each deployable candidate arrives in ADEF with the hunt's reasoning in its journal, so nobody has to rediscover why the detection exists.
+
+The two are usable separately and composable together. Both are open source and work with whatever tools you already use to hunt and write detections. Nebulock's Detection Engineering and Threat Hunting team built both, and we use them in [Nebulock ACE](https://nebulock.io/platform), our hunt-first AI SOC platform.
+
 ## The Five Levels of Agentic Hunting
 
 ATHF defines a simple maturity model. Each level builds on the previous one.
