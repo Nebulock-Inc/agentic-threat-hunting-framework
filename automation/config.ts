@@ -7,9 +7,18 @@ export interface Config {
   repoPath: string;
   intervalMinutes: number;
   triggerLabel: string;
-  requireCollaborator: boolean;
+  /** @deprecated Ignored. The write-permission author gate is always on. */
+  requireCollaborator?: boolean;
   readinessCriteria: string[];
   draftCommentTemplate: string;
+  /** Docker image for the sandboxed worker (default athf-automation-worker:local). */
+  workerImage?: string;
+  /** Internal Docker network the worker joins (default athf-worker-net). */
+  workerNetwork?: string;
+  /** Paths the worker may not change; a trailing '/' means a directory prefix. */
+  protectedPaths?: string[];
+  /** Upper bound on commits accepted from one worker run (default 20). */
+  maxCommits?: number;
 }
 
 const __dir = getScriptDir(import.meta.url);
@@ -26,5 +35,8 @@ export function loadConfig(): Config {
   }
   const parsed = JSON.parse(raw);
   delete parsed._comment;
+  if (parsed.requireCollaborator === false) {
+    console.warn('config.requireCollaborator=false is ignored: the write-permission author gate cannot be disabled.');
+  }
   return parsed as Config;
 }
