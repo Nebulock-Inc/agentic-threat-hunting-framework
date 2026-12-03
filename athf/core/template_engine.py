@@ -14,10 +14,10 @@ from athf.core.verdicts import UNFILLED_HUNTER
 # Default bundled template - used when no custom template exists
 HUNT_TEMPLATE = """---
 hunt_id: {{ hunt_id }}
-title: {{ title | tojson }}
+title: {{ title }}
 status: {{ status }}
 date: {{ date }}
-hunter: {{ hunter | tojson }}
+hunter: {{ hunter }}
 {% if hunt_type %}hunt_type: {{ hunt_type }}
 {% endif %}platform: {{ platform }}
 tactics: {{ tactics }}

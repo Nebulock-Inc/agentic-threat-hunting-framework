@@ -159,6 +159,24 @@ class TestFrontmatterRoundTrip:
         # The markdown heading is prose, not YAML: it stays unquoted.
         assert f"# H-0101: {title}" in content
 
+    def test_title_and_hunter_stay_readable_on_disk(self):
+        """Frontmatter is read, grepped and diffed as text, not only parsed.
+
+        Jinja's ``tojson`` round-trips ``&`` and ``é`` but writes them as
+        ``\\u0026`` and ``\\u00e9``, and splits emoji into surrogate pairs that
+        PyYAML decodes into an unencodable string.
+        """
+        title = "Hunt 🔥 AT&T <x>: café"
+        hunter = "José"
+
+        content = render_hunt_template(hunt_id="H-0107", title=title, hunter=hunter)
+
+        assert f'title: "{title}"\n' in content
+        assert f'hunter: "{hunter}"\n' in content
+        fm = _frontmatter(content)
+        assert fm["title"] == title
+        fm["title"].encode("utf-8")  # raises on lone surrogates
+
     def test_default_hunter_placeholder_is_a_string_not_a_list(self):
         """``hunter: [Your Name]`` bare is a one-element list to YAML."""
         content = render_hunt_template(hunt_id="H-0102", title="Default hunter")
