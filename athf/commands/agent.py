@@ -10,7 +10,7 @@ from rich.console import Console
 console = Console()
 
 # Workshop mode default cap on generated tokens per LLM call. Keeps a shared
-# classroom Splunk/LLM budget bounded when 40 attendees run agents at once.
+# classroom Elastic/LLM budget bounded when 40 attendees run agents at once.
 WORKSHOP_DEFAULT_TOKEN_CAP = 1024
 
 
@@ -354,13 +354,13 @@ def run(  # noqa: C901
                 if env_file.exists():
                     # Parse basic environment info (data sources, platforms)
                     environment = {
-                        "data_sources": ["EDR telemetry", "SIEM logs", "Cloud logs"],
+                        "data_sources": ["Elastic Security (logs-*)", "Elastic Defend (logs-endpoint.events.*)", "Cloud logs (logs-aws.*, logs-azure.*)"],
                         "platforms": ["Windows", "macOS", "Linux"],
                     }
             except Exception:
                 # Use defaults if environment.md not found
                 environment = {
-                    "data_sources": ["EDR telemetry", "SIEM logs"],
+                    "data_sources": ["Elastic Security (logs-*)", "Elastic Defend (logs-endpoint.events.*)"],
                     "platforms": ["Windows", "macOS", "Linux"],
                 }
 

@@ -628,14 +628,16 @@ See `AGENT_MEMORY_SCHEMA.md` for complete schema. Key sections:
 5. **aggregate_insights** - Successful patterns, tuning strategies (cross-hunt learning)
 6. **operational_handoff** - SOC playbook, next steps, purple team validation
 
-#### Engine Field (CRITICAL - ADEF Compatibility)
+#### Engine Field (Elastic Security & ADEF Compatibility)
 
-The `deployment.engine` field **MUST** use one of these 4 values only. ADEF CI-enforces this set:
+The `deployment.engine` field **MUST** use one of these canonical values (prefer `esql` or `eql` for Elastic Security rules):
 
 ```yaml
+esql       # Elastic Security ES|QL detection rule (PRIMARY)
+eql        # Elastic Security EQL event correlation / sequence rule
 sigma      # Sigma rule format
-sql        # SQL queries (including KQL, Elasticsearch DSL)
-sch_sql    # Scheduled SQL queries (including Splunk SPL)
+sql        # SQL / Elasticsearch Query DSL queries
+sch_sql    # Scheduled SQL queries
 composite  # Multiple detection types combined
 ```
 
@@ -643,17 +645,21 @@ composite  # Multiple detection types combined
 
 | Query Format | Engine Value | Example |
 |--------------|--------------|---------|
+| Elastic ES\|QL | `esql` | `FROM logs-endpoint.events.* \| WHERE ... \| STATS ...` |
+| Elastic EQL | `eql` | `sequence by host.id with maxspan=5m [...] [...]` |
 | Sigma YAML | `sigma` | `selection:`/`condition:` blocks |
-| Splunk SPL | `sch_sql` | `index=... \| stats ...` |
-| KQL (Kusto) | `sql` | `SecurityEvent \| where ...` |
-| SQL | `sql` | `SELECT * FROM events WHERE ...` |
-| Elasticsearch DSL | `sql` | Query DSL in JSON |
+| Elasticsearch Query DSL / SQL | `sql` | Query DSL in JSON or SQL |
+| Scheduled SQL | `sch_sql` | Scheduled aggregating SQL |
 | Multiple types | `composite` | Combination of above |
 
-**WRONG:** `engine: splunk`, `engine: kql`, `engine: elastic`  
-**RIGHT:** `engine: sch_sql`, `engine: sql`, `engine: sql`
+**Live Elastic SIEM Verification during GATES:**
+- **Additive (A) gate:** Run `athf elastic rules` (or `athf_elastic_rules`) to verify whether an enabled Elastic Security detection rule already covers the technique.
+- **Tunable (T) gate:** Run `athf elastic exceptions` (or `athf_elastic_exceptions`) to check existing exception lists and allowlists.
 
-**If unsure:** Use `sch_sql` for scheduled queries with aggregation, `sql` for simple filters.
+**WRONG:** `engine: splunk`, `engine: kql`, `engine: elastic`  
+**RIGHT:** `engine: esql`, `engine: eql`, `engine: sigma`
+
+**If unsure:** Use `esql` for Elastic Security pipeline/aggregation rules and `eql` for temporal event sequence rules.
 
 ### Markdown Structure (when verdict = HOLD/DROP/RECURRING_HUNT or non-GATES)
 
@@ -740,12 +746,14 @@ allowlist, then re-score `T`.
 
 ### Example 2: Hunt with Queries But No Proposed Rules
 
-**CHECK phase query:**
-```sql
--- Found 47 MEGAsync process executions
-SELECT endpoint.uid, actor.user.name, process.file.path
-WHERE process.name = 'MEGAsync.exe'
-AND time >= now() - INTERVAL 30 DAY
+**CHECK phase query (Elastic ES|QL):**
+```esql
+// Found 47 MEGAsync process executions
+FROM logs-endpoint.events.process-*
+| WHERE @timestamp >= NOW() - 30 days
+  AND process.name == "MEGAsync.exe"
+| KEEP @timestamp, host.id, user.name, process.executable
+| LIMIT 100
 ```
 
 **Detection extraction:**

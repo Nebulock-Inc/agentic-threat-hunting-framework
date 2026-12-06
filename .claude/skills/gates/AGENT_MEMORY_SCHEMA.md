@@ -68,10 +68,8 @@ PASS | PARTIAL | FAIL
 # Deployment status
 TEST | PRODUCTION | DISABLED
 
-# Engine — the detection engines the receiving framework can execute.
-# Adding a value here is a breaking change and requires a matching change
-# downstream; ADEF CI-enforces exactly this set.
-sigma | sql | sch_sql | composite
+# Engine — Elastic Security native engines (esql, eql) plus ADEF-compatible engines.
+esql | eql | sigma | sql | sch_sql | composite
 ```
 
 `RECURRING_HUNT` is a first-class verdict, not a `HOLD` with an annotation. Prior

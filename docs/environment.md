@@ -29,7 +29,7 @@ This file captures the technical environment context that informs threat hunting
 
 ### SIEM / Log Aggregation
 
-- **Product:** [e.g., Splunk Enterprise, Elastic Security, Microsoft Sentinel]
+- **Product:** Elastic Security (Elastic Stack 8.x/9.x or Elastic Cloud Serverless)
 - **Version:**
 - **Coverage:** [What logs are ingested - endpoints, network, cloud, applications]
 - **Retention:** [How long logs are kept]
@@ -38,7 +38,7 @@ This file captures the technical environment context that informs threat hunting
 
 ### EDR / Endpoint Security
 
-- **Product:** [e.g., CrowdStrike Falcon, Microsoft Defender, SentinelOne]
+- **Product:** [e.g., Elastic Defend, CrowdStrike Falcon, Microsoft Defender, SentinelOne]
 - **Version:**
 - **Deployment:** [% of endpoints covered, OS types]
 - **Telemetry:** [Process execution, network, file events]

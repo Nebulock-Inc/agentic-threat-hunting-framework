@@ -21,6 +21,10 @@ Complete reference for all `athf` command-line interface commands.
 | [`athf hunt stats`](#athf-hunt-stats) | Hunt Management | Display hunt statistics and success metrics |
 | [`athf hunt search`](#athf-hunt-search) | Hunt Management | Full-text search across all hunts |
 | [`athf hunt coverage`](#athf-hunt-coverage) | Hunt Management | Display MITRE ATT&CK coverage heatmap |
+| [`athf attack update`](#athf-attack-update) | ATT&CK Data | Download/refresh STIX data from MITRE |
+| [`athf attack status`](#athf-attack-status) | ATT&CK Data | Show provider type, version, and cache info |
+| [`athf attack lookup`](#athf-attack-lookup) | ATT&CK Data | Look up technique metadata by ID |
+| [`athf attack techniques`](#athf-attack-techniques) | ATT&CK Data | List all techniques for a tactic |
 | [`athf hunt execute`](#athf-hunt-execute) | Hunt Management | Execute hunt workflow with agent orchestration |
 | [`athf investigate new`](#athf-investigate-new) | Investigation | Create new investigation file for exploratory work |
 | [`athf investigate list`](#athf-investigate-list) | Investigation | List all investigations with optional filtering |
@@ -29,10 +33,6 @@ Complete reference for all `athf` command-line interface commands.
 | [`athf investigate promote`](#athf-investigate-promote) | Investigation | Promote investigation to formal hunt |
 | [`athf context`](#athf-context) | AI Optimization | Export AI-optimized context bundle (saves ~75% tokens) |
 | [`athf similar`](#athf-similar) | AI Optimization | Find similar hunts using semantic search |
-| [`athf metrics show`](#athf-metrics) | Metrics | Show per-hunt cost, tokens, queries, outcomes |
-| [`athf metrics summary`](#athf-metrics) | Metrics | Show workspace-wide totals + rollups |
-| [`athf metrics extract`](#athf-metrics) | Metrics | Rebuild `metrics/aggregates.json` |
-| [`athf metrics record`](#athf-metrics) | Metrics | Append a manual event to `metrics/events.jsonl` |
 
 ## Table of Contents
 
@@ -60,7 +60,6 @@ Complete reference for all `athf` command-line interface commands.
 - [athf investigate search](#athf-investigate-search)
 - [athf investigate validate](#athf-investigate-validate)
 - [athf investigate promote](#athf-investigate-promote)
-- [athf metrics](#athf-metrics)
 - [Configuration](#configuration)
 - [Exit Codes](#exit-codes)
 
@@ -106,11 +105,8 @@ Creates the standard ATHF directory structure with templates, configuration file
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `--non-interactive` | Flag | False | Skip interactive prompts and use defaults |
-| `--siem` | Choice | splunk | SIEM platform: `splunk`, `sentinel`, `elastic` |
-| `--edr` | Choice | crowdstrike | EDR platform: `crowdstrike`, `sentinelone`, `defender` |
-| `--hunt-prefix` | String | H | Prefix for hunt IDs (e.g., H-0001) |
-| `--retention-days` | Integer | 90 | Default data retention in days |
+| `--path` | String | `.` | Directory to initialize ATHF in |
+| `--non-interactive` | Flag | False | Skip interactive prompts and use Elastic Security + ES\|QL defaults |
 
 ### Examples
 
@@ -122,26 +118,24 @@ athf init
 
 You'll be prompted for:
 ```
-SIEM platform [splunk/sentinel/elastic]: splunk
-EDR platform [crowdstrike/sentinelone/defender]: crowdstrike
-Hunt ID prefix [H]: HUNT
-Default data retention (days) [90]: 180
+1. Workspace name: Production Hunts
+2. What Elastic deployment type are you using? [Elastic Security/Elastic Cloud Serverless/Elastic Stack (Self-Managed)]: Elastic Security
+   Primary query language [ES|QL/EQL]: ES|QL
+3. What's your primary EDR / Endpoint telemetry source? [Elastic Defend/CrowdStrike/SentinelOne/Defender/Other]: Elastic Defend
+4. Hunt ID prefix [H-]: H-
+5. Hunt retention (days) [365]: 365
 ```
 
-**Non-interactive mode** (use defaults):
+**Non-interactive mode** (use Elastic defaults):
 
 ```bash
 athf init --non-interactive
 ```
 
-**Custom configuration**:
+**Initialize in a specific directory**:
 
 ```bash
-athf init \
-  --siem sentinel \
-  --edr defender \
-  --hunt-prefix TH \
-  --retention-days 180
+athf init --path /path/to/workspace --non-interactive
 ```
 
 ### Directory Structure Created
@@ -159,15 +153,17 @@ athf init \
 
 ### Configuration File
 
-Creates `.athfconfig.yaml`:
+Creates `config/.athfconfig.yaml`:
 
 ```yaml
-siem: splunk
-edr: crowdstrike
-hunt_prefix: H
-retention_days: 90
-initialized: 2025-12-02T14:30:00
-version: 0.2.1
+workspace_name: my-hunts
+hunt_prefix: H-
+siem: Elastic Security
+edr: Elastic Defend
+query_language: ES|QL
+secondary_query_language: EQL
+schema: ECS
+hunt_retention_days: 365
 ```
 
 ### Exit Codes
@@ -516,7 +512,7 @@ Found 3 similar hunts
 Score  Hunt ID    Title                Status       Tactics
 ─────────────────────────────────────────────────────────────
 0.421  H-0014     Password Spraying    📋 planning  credential-access
-0.318  H-0008     Brute Force Login    ✅ completed credential-access
+0.318  H-0015     Brute Force Login    ✅ completed credential-access
 0.251  H-0022     Account Takeover     🔄 in-progress initial-access
 
 Similarity Score Legend:
@@ -628,8 +624,8 @@ Hunt Title: Kerberoasting Detection via Unusual TGS Requests
 Primary Tactic [credential-access]: credential-access
 Target Platforms (comma-separated) [windows]: windows
 Data Sources (comma-separated) [windows-event-logs]: windows-event-logs,edr-telemetry
-Hunter (your name): Jane Doe
 Hunt Type [hypothesis]: hypothesis
+Your Name [Your Name]: Jane Doe
 Severity [medium]: high
 ```
 
@@ -734,8 +730,8 @@ data_sources:
   - edr-telemetry
 severity: high
 tags: []
-findings: []      # confirmed | suspected (populate during KEEP)
-ruled_out: []     # attempted_not_vulnerable | benign | inconclusive (populate during KEEP)
+findings: []
+ruled_out: []
 ---
 
 ## LEARN
@@ -819,10 +815,18 @@ athf hunt list --tactic credential-access
 athf hunt list --technique T1003.001
 ```
 
+**Filter by environment directory**:
+
+```bash
+athf hunt list --directory test
+athf hunt list --directory production
+```
+
 **Multiple filters**:
 
 ```bash
 athf hunt list --status completed --platform windows
+athf hunt list --directory production --tactic credential-access
 ```
 
 **JSON output** (for scripts/automation):
@@ -1098,6 +1102,7 @@ Search hunt content (including frontmatter, LOCK sections, queries, and findings
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
+| `--directory` | Choice | - | Filter by environment directory: `test`, `production` |
 | `--case-sensitive` | Flag | False | Enable case-sensitive search |
 | `--regex` | Flag | False | Treat query as regex pattern |
 | `--output` | Choice | table | Output format: `table`, `json`, `yaml` |
@@ -1118,13 +1123,20 @@ H-0002: Kerberoasting Detection via Unusual TGS Requests
   Match in LEARN section:
     "...technique to detect kerberoasting attacks by identifying unusual..."
 
-H-0008: Service Account Reconnaissance
+H-0015: Service Account Reconnaissance
   Match in OBSERVE section:
     "...similar patterns to kerberoasting but focuses on enumeration..."
 
 H-0012: Golden Ticket Detection
   Match in title:
     "Kerberoasting and Golden Ticket Detection"
+```
+
+**Filter by environment directory**:
+
+```bash
+athf hunt search "credential" --directory test
+athf hunt search "kerberoasting" --directory production
 ```
 
 **Search for technique ID**:
@@ -1357,8 +1369,8 @@ athf investigate new \
   --title "Alert Triage - PowerShell Execution" \
   --type finding \
   --tags alert-triage,powershell,customer-x \
-  --data-source "EDR Telemetry" \
-  --data-source "Splunk" \
+  --data-source "Elastic Defend" \
+  --data-source "Elastic Security" \
   --related-hunt H-0013 \
   --investigator "Jane Doe" \
   --non-interactive
@@ -1413,8 +1425,8 @@ type: finding
 related_hunts:
   - H-0013
 data_sources:
-  - EDR Telemetry
-  - Splunk
+  - Elastic Defend
+  - Elastic Security
 tags:
   - alert-triage
   - powershell
@@ -2195,122 +2207,246 @@ athf hunt execute H-0013 --dry-run
 
 ---
 
-## athf metrics
+## athf attack update
 
-Track hunting metrics: cost, tokens, queries, web searches, similarity searches, and outcomes. Auto-instruments LLM calls, web searches, and similarity searches; manual subcommands handle outcomes and ad-hoc events.
+Download or refresh MITRE ATT&CK STIX data for enhanced technique metadata.
 
-See [metrics.md](metrics.md) for the schema, storage layout, and recording API.
-
-### Storage
-
-| File                       | Role                                       |
-| -------------------------- | ------------------------------------------ |
-| `metrics/events.jsonl`     | Append-only canonical event log            |
-| `metrics/aggregates.json`  | Derived view, regenerable via `extract`    |
-
-### Subcommands
+### Synopsis
 
 ```bash
-athf metrics show     --hunt H-0019   [--format table|json] [--workspace PATH]
-athf metrics summary                  [--format table|json] [--workspace PATH]
-athf metrics extract                  [--workspace PATH] [--output PATH]
-athf metrics record   --type TYPE     [--hunt H-XXXX] [--session SID] [--field key=value]...
+athf attack update [OPTIONS]
 ```
 
-### `athf metrics show`
+### Description
 
-Per-hunt detail view. Auto-extracts on first read, so it always works.
+Downloads the Enterprise ATT&CK STIX bundle from the official MITRE repository and caches it locally. Once downloaded, ATHF automatically switches from the hardcoded fallback data (14 tactics, approximate counts) to live STIX data (835+ techniques with full metadata including platforms, data sources, and sub-techniques).
 
-```bash
-# Render rich table
-athf metrics show --hunt H-0019
+**Prerequisites:** Requires `mitreattack-python` — install with `pip install 'agentic-threat-hunting-framework[attack]'`.
 
-# Machine-readable
-athf metrics show --hunt H-0019 --format json
-```
+**Cache locations (checked in order):**
+1. `ATHF_STIX_CACHE` environment variable
+2. `{workspace}/.athf/stix-data/` if `.athfconfig.yaml` exists in cwd
+3. `~/.athf/stix-data/` (global default)
 
-Exit code is `0` whether or not the hunt has metrics; missing hunts print a yellow notice. This keeps shell pipelines simple.
+### Options
 
-### `athf metrics summary`
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `--force` | Flag | False | Re-download even if cache already exists |
 
-Workspace-wide totals plus per-platform / per-tactic rollups.
-
-```bash
-athf metrics summary
-athf metrics summary --format json | jq '.totals.cost_usd'
-```
-
-### `athf metrics extract`
-
-Rebuild `metrics/aggregates.json` from `events.jsonl` plus `hunts/*.md`. Uses an atomic `mkstemp` + `os.replace` write, so it's safe to run alongside readers.
+### Examples
 
 ```bash
-athf metrics extract                                  # default location
-athf metrics extract --output /tmp/snapshot.json      # capture a snapshot
-```
+# Download STIX data (first time)
+athf attack update
 
-### `athf metrics record`
-
-Append a single event manually. Useful for closing out hunts (TP / FP) and for plugin / scripting use.
-
-Valid `outcome` values are the five verdicts — `confirmed`, `suspected`, `attempted_not_vulnerable`, `benign`, `inconclusive`. Legacy `tp` / `fp` still parse.
-
-> **`confirmed` is stored but not counted here.** A `hunt_outcome` event names no producer, so it cannot pass the provenance gate — `outcome=confirmed` records for audit but never increments the `confirmed` / `true_positives` aggregates. To have a confirmed result count, write it as a `findings` entry in the hunt file, with its `confirmation` mapping, and let `athf metrics extract` pick it up. See [FORMAT_GUIDELINES.md](../hunts/FORMAT_GUIDELINES.md) → The Verdict Ladder.
-
-```bash
-# Record a hunt outcome
-athf metrics record --type hunt_outcome --hunt H-0019 --field outcome=suspected
-
-# The control held — record it, don't drop it
-athf metrics record --type hunt_outcome --hunt H-0020 --field outcome=attempted_not_vulnerable
-
-# Record a custom step
-athf metrics record --type manual --hunt H-0019 \
-    --field note=triaged --field duration_ms=300
-
-# Record from a script (Python is usually preferred — see metrics.md)
-athf metrics record --type query --hunt H-0019 --field duration_ms=42 --field rows_returned=10
-```
-
-`--field` is repeatable. Values are coerced int → float → bool → string in that order. Unknown keys are routed to the event's `custom` map; known schema fields (e.g. `duration_ms`, `rows_returned`) populate the typed columns.
-
-### Common Workflow
-
-```bash
-# After a hunting session
-athf metrics extract                       # refresh aggregates
-athf metrics summary                       # overall view
-athf metrics show --hunt H-0019            # zoom into one hunt
-athf metrics record --type hunt_outcome --hunt H-0019 --field outcome=suspected
+# Force re-download to get latest version
+athf attack update --force
 ```
 
 ### Exit Codes
 
-- `0`: Success (including "no metrics for that hunt" — prints a notice)
-- `1`: Click validation error (bad `--type`, malformed `--field`, missing required option)
+- `0`: Success
+- `1`: mitreattack-python not installed or download failed
+
+---
+
+## athf attack status
+
+Show ATT&CK data provider status and cache information.
+
+### Synopsis
+
+```bash
+athf attack status
+```
+
+### Description
+
+Displays the active data provider (STIX or fallback), ATT&CK version, tactic count, cache file location, size, and age. Useful for verifying that STIX data is loaded and current.
+
+### Examples
+
+```bash
+athf attack status
+```
+
+**Output (with STIX):**
+```
+ATT&CK Data Status
+
+  Provider:  STIX (mitreattack-python)
+  Version:   v16.1 (STIX)
+  Tactics:   14
+  Cache:     /Users/you/.athf/stix-data/enterprise-attack.json
+  Size:      12.3 MB
+  Age:       3 days
+  Library:   mitreattack-python installed
+```
+
+**Output (fallback):**
+```
+ATT&CK Data Status
+
+  Provider:  Fallback (hardcoded v14)
+  Version:   v14 (hardcoded fallback)
+  Tactics:   14
+  Cache:     Not found (/Users/you/.athf/stix-data/enterprise-attack.json)
+  Library:   mitreattack-python not installed
+```
+
+### Exit Codes
+
+- `0`: Success
+
+---
+
+## athf attack lookup
+
+Look up an ATT&CK technique by its ID and display metadata.
+
+### Synopsis
+
+```bash
+athf attack lookup TECHNIQUE_ID
+```
+
+### Description
+
+Shows technique metadata including name, platforms, data sources, tactics, type (technique vs sub-technique), parent technique, description, and sub-techniques. Requires STIX data — run `athf attack update` first.
+
+### Arguments
+
+| Argument | Type | Description |
+|----------|------|-------------|
+| `TECHNIQUE_ID` | String | ATT&CK technique ID (e.g., T1003, T1003.001) |
+
+### Examples
+
+```bash
+# Look up a parent technique
+athf attack lookup T1003
+
+# Look up a sub-technique
+athf attack lookup T1003.001
+```
+
+**Output:**
+```
+T1003.001 - LSASS Memory
+
+  URL:           https://attack.mitre.org/techniques/T1003/001
+  Platforms:     Windows
+  Tactics:       credential-access
+  Data Sources:  Process: OS API Execution, Process: Process Access, ...
+  Type:          Sub-technique
+  Parent:        T1003
+
+  Adversaries may attempt to access credential material stored in ...
+```
+
+### Exit Codes
+
+- `0`: Success (or technique not found with message)
+
+---
+
+## athf attack techniques
+
+List all techniques mapped to a specific ATT&CK tactic.
+
+### Synopsis
+
+```bash
+athf attack techniques TACTIC_KEY
+```
+
+### Description
+
+Displays a table of all techniques (including sub-techniques) for the given tactic, showing ID, name, sub-technique status, and platforms. Requires STIX data — run `athf attack update` first.
+
+### Arguments
+
+| Argument | Type | Description |
+|----------|------|-------------|
+| `TACTIC_KEY` | String | Tactic shortname (e.g., credential-access, lateral-movement) |
+
+### Examples
+
+```bash
+# List credential access techniques
+athf attack techniques credential-access
+
+# List lateral movement techniques
+athf attack techniques lateral-movement
+```
+
+**Output:**
+```
+Credential Access (17 techniques)
+
+┌──────────────┬──────────────────────────────┬──────┬───────────────────┐
+│ ID           │ Name                         │ Sub? │ Platforms         │
+├──────────────┼──────────────────────────────┼──────┼───────────────────┤
+│ T1003        │ OS Credential Dumping        │      │ Windows, Linux... │
+│ T1003.001    │ LSASS Memory                 │ Yes  │ Windows           │
+│ T1003.002    │ Security Account Manager     │ Yes  │ Windows           │
+│ ...          │ ...                          │ ...  │ ...               │
+└──────────────┴──────────────────────────────┴──────┴───────────────────┘
+```
+
+**Valid tactic names:**
+- `reconnaissance`, `resource-development`, `initial-access`, `execution`
+- `persistence`, `privilege-escalation`, `defense-evasion`, `credential-access`
+- `discovery`, `lateral-movement`, `collection`, `command-and-control`
+- `exfiltration`, `impact`
+
+### Exit Codes
+
+- `0`: Success (or no techniques found with message)
 
 ---
 
 ## Configuration
 
-ATHF uses `.athfconfig.yaml` for configuration:
+ATHF uses `config/.athfconfig.yaml` for configuration:
 
 ```yaml
-# SIEM platform
-siem: splunk  # Options: splunk, sentinel, elastic
+# Primary SIEM platform
+siem: Elastic Security  # Elastic Security | Elastic Cloud Serverless | Elastic Stack (Self-Managed)
+
+# Primary query languages & schema
+query_language: ES|QL
+secondary_query_language: EQL
+schema: ECS
 
 # EDR platform
-edr: crowdstrike  # Options: crowdstrike, sentinelone, defender
+edr: Elastic Defend  # Elastic Defend | CrowdStrike | SentinelOne | Defender | Other
 
 # Hunt ID prefix
-hunt_prefix: H  # Generates: H-0001, H-0002, etc.
+hunt_prefix: H-  # Generates: H-0001, H-0002, etc.
 
-# Default data retention
-retention_days: 90
+# Default hunt retention (days)
+hunt_retention_days: 365
+```
 
-# Metadata (auto-generated)
-initialized: 2025-12-02T14:30:00
-version: 0.2.1
+### Elastic Stack & Elastic SIEM Commands (`athf elastic`)
+
+Requires API key authentication (`ELASTIC_API_KEY` + `ELASTIC_URL` or `ELASTIC_CLOUD_ID`; `KIBANA_URL` for Security SIEM APIs). Basic auth is not supported.
+
+```bash
+athf elastic test                                              # Verify ES & Kibana connectivity
+athf elastic config                                            # Display Elastic env configuration
+athf elastic indices "logs-*"                                  # List data streams, indices, aliases
+athf elastic fields "logs-endpoint.events.*" --fields "process.*"
+athf elastic esql 'FROM logs-* | STATS c = COUNT(*) BY host.name | LIMIT 20' --from now-7d
+athf elastic search 'FROM logs-* | LIMIT 10' --from now-1h     # Alias for esql
+athf elastic eql "logs-endpoint.events.*" 'sequence by host.id with maxspan=5m [process where process.name == "powershell.exe"] [network where destination.port == 443]' --from now-24h
+athf elastic alerts --status open --severity high              # Kibana Security detection alerts
+athf elastic rules --filter "alert.attributes.enabled:true"    # Kibana Security detection rules
+athf elastic cases --status open                               # Kibana Security cases
+athf elastic case-create --title "Hunt H-0001 Finding" --description "..." --severity high
+athf elastic exceptions                                        # Kibana Security exception lists
 ```
 
 ### Environment Variables

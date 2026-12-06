@@ -55,8 +55,8 @@ COPY athf/ ./athf/
 # This includes:
 # - Core dependencies (click, pyyaml, rich, jinja2)
 # - Similarity search (scikit-learn)
-# - Splunk integration (requests)
-RUN pip install --no-cache-dir -e ".[similarity,splunk]"
+# - Elastic Stack / Elastic SIEM integration (requests)
+RUN pip install --no-cache-dir -e ".[similarity,elastic]"
 
 # Create non-root container user
 RUN useradd -m -s /bin/bash athf

@@ -14,7 +14,7 @@ This folder contains prompts to help you accelerate threat hunting at different 
 Contains three prompt templates:
 
 1. **Generate Hypothesis** - From CTI, alerts, or anomalies
-2. **Build Query** - Safe, bounded queries for Splunk, KQL, or Elastic
+2. **Build Query** - Safe, bounded Elastic ES|QL (primary) and EQL (sequence) queries
 3. **Document Results** - Capture findings in LOCK format
 
 **When to use:** You're working outside an AI-enabled IDE and need quick assistance with hypothesis generation, query building, or documentation.
@@ -102,32 +102,25 @@ AI: [Searches hunts/, reads environment.md, generates context-aware hypothesis]
 
 ### Before Running Any AI-Generated Query
 
-1. Check for time bounds (`earliest=-Xd`)
-2. Check for result limits (`| head N` or `| take N`)
+1. Check for time bounds (`@timestamp >= NOW() - X days` or `--from now-Xd`)
+2. Check for result limits (`| LIMIT N` in ES|QL or `--size N` in EQL)
 3. Test on 1-hour window before expanding to days
-4. Verify it won't impact SIEM performance
+4. Verify it won't impact Elasticsearch performance
 
 ---
 
-## Platform-Specific Tips
+## Elastic Query Tips
 
-**Splunk Users:**
+**ES|QL (Primary):**
 
-- Mention "Splunk SPL" in your prompts
-- Specify data models when available
-- AI knows common Splunk patterns (tstats, eval, stats)
+- Mention "Elastic ES|QL with ECS fields" in your prompts
+- Target specific data streams (`logs-endpoint.events.process-*`, `logs-windows.security-*`, `logs-aws.cloudtrail-*`)
+- Follow COUNT-FIRST (`STATS COUNT(*)`) before pulling raw rows with `KEEP` and `LIMIT`
 
-**KQL Users (Sentinel/Defender):**
+**EQL (Sequence Correlation):**
 
-- Mention "KQL for Sentinel" or "KQL for Defender"
-- Specify table names (SecurityEvent, DeviceProcessEvents, etc.)
-- AI understands Sentinel-specific syntax
-
-**Elastic Users:**
-
-- Mention "Elastic EQL" or "Lucene query"
-- Specify index patterns
-- Note which Elastic stack version you're using
+- Mention "Elastic EQL sequence query" when correlating ordered multi-step activity
+- Join on `host.id` or `process.entity_id` with an explicit `with maxspan=...` window
 
 ---
 

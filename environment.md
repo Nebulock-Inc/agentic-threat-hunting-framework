@@ -23,36 +23,39 @@ This file captures the technical environment context that informs threat hunting
 
 ### SIEM / Log Aggregation
 
-- **Platform:** SIEM/Log Aggregation Platform (Splunk, Elasticsearch, Sentinel, etc.)
-- **Version:** [Specify your platform version]
+- **Platform:** Elastic Security (Elastic Stack 8.x / 9.x or Elastic Cloud Serverless)
+- **Authentication:** API Key only (`ELASTIC_API_KEY` — no Basic Auth)
+- **Query Languages:** ES|QL (primary) and EQL (sequence correlation)
+- **Schema:** Elastic Common Schema (ECS) — see `knowledge/ECS_SCHEMA_REFERENCE.md`
 - **Coverage:**
-  - Windows Security Event Logs (Event IDs 4624, 4625, 4648, 4768, 4769, 4771, etc.)
-  - Windows System and Application Logs
-  - Endpoint telemetry (process execution, network connections, file events)
-  - Network flow data (NetFlow, firewall logs)
-  - Authentication logs (Active Directory, VPN, cloud services)
-  - Application logs (web servers, databases, business applications)
-- **Retention:** 90 days hot/warm storage, 1 year cold storage
+  - Windows Security Event Logs (`logs-windows.security-*` — Event IDs 4624, 4625, 4648, 4768, 4769, 4771, etc.)
+  - Windows Sysmon & PowerShell (`logs-windows.sysmon_operational-*`, `logs-windows.powershell_operational-*`)
+  - Endpoint telemetry via Elastic Defend (`logs-endpoint.events.process-*`, `file-*`, `network-*`, `registry-*`)
+  - Network flow and DNS data (`logs-network_traffic.*`, `packetbeat-*`)
+  - Authentication logs (`logs-okta.system-*`, `logs-azure.signinlogs-*`, `logs-system.auth-*`)
+  - Cloud audit logs (`logs-aws.cloudtrail-*`, `logs-azure.auditlogs-*`, `logs-gcp.audit-*`)
+  - Elastic Security detection alerts (`.alerts-security.alerts-*`)
+- **Retention:** 90 days hot/warm storage, 1 year cold/frozen storage
 - **Query Access:**
-  - Web interface for interactive querying
-  - REST API available for programmatic access
-  - CLI tools or SDK for automated hunts
-- **Data Collections/Indexes:**
-  - `security_events` - Primary security telemetry (12M+ events)
-  - `windows_logs` - Windows Event Logs
-  - `endpoint_data` - EDR/endpoint telemetry
-  - `network_logs` - Network flow and firewall logs
-  - `auth_logs` - Authentication events across all sources
-- **Integration Guide:** Document platform-specific query syntax in `integrations/[platform]/AGENTS.md`
-- **Common Fields:**
-  - Windows: `EventCode`, `ComputerName`, `User`, `LogonType`, `SourceNetworkAddress`, `TargetUserName`
-  - Network: `src_ip`, `dest_ip`, `src_port`, `dest_port`, `protocol`, `action`
-  - Endpoint: `process_name`, `parent_process`, `command_line`, `user`, `dest`
-- **Documentation:** [Link to internal docs, query examples in `queries/` directory]
+  - Kibana Discover / Elastic Security UI
+  - Native CLI: `athf elastic esql`, `athf elastic eql`, `athf elastic alerts`, `athf elastic rules`
+  - MCP tools: `athf-mcp` (`athf_elastic_*`) and Elastic Agent Builder MCP (`{KIBANA_URL}/api/agent_builder/mcp`)
+- **Data Streams / Indices:**
+  - `logs-endpoint.events.*` - Endpoint telemetry (process, file, network, registry, library)
+  - `logs-windows.*` - Windows Event Logs & Sysmon
+  - `logs-system.*` / `logs-auditd.*` - Linux & macOS system/auth/audit telemetry
+  - `logs-aws.cloudtrail-*` / `logs-azure.*` / `logs-o365.*` - Cloud & SaaS audit logs
+  - `.alerts-security.alerts-*` - Elastic Security detection alerts
+- **Integration Guide:** See `integrations/elastic/AGENTS.md`
+- **Common ECS Fields:**
+  - Windows / Auth: `winlog.event_id`, `event.code`, `host.name`, `user.name`, `winlog.event_data.LogonType`, `source.ip`, `winlog.event_data.TargetUserName`
+  - Network: `source.ip`, `destination.ip`, `source.port`, `destination.port`, `network.protocol`, `dns.question.name`, `event.outcome`
+  - Endpoint: `process.name`, `process.parent.name`, `process.command_line`, `process.executable`, `file.path`, `user.name`, `host.id`
+- **Documentation:** See `knowledge/ECS_SCHEMA_REFERENCE.md` and `integrations/elastic/AGENTS.md`
 
 ### EDR / Endpoint Security
 
-- **Product:** [To be configured - e.g., CrowdStrike Falcon, Microsoft Defender, Carbon Black]
+- **Product:** Elastic Defend (Elastic Agent) [or add third-party EDR integrated into Elastic]
 - **Version:** [To be configured]
 - **Deployment:** [To be configured - % of endpoints covered, OS types]
 - **Telemetry:** Process execution, network connections, file events, registry modifications

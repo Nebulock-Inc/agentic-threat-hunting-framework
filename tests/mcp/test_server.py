@@ -59,10 +59,10 @@ class TestFindWorkspace:
 class TestLoadWorkspaceConfig:
     def test_loads_config(self, tmp_path):
         config = tmp_path / ".athfconfig.yaml"
-        config.write_text("workspace_name: test\nsiem: Splunk\n")
+        config.write_text("workspace_name: test\nsiem: Elastic Security\n")
         result = load_workspace_config(tmp_path)
         assert result["workspace_name"] == "test"
-        assert result["siem"] == "Splunk"
+        assert result["siem"] == "Elastic Security"
 
     def test_config_in_config_dir(self, tmp_path):
         config_dir = tmp_path / "config"

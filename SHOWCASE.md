@@ -37,26 +37,49 @@ Real hunts from our [hunts/](athf/data/hunts/) directory demonstrating how the L
 **Query Evolution:**
 
 **Iteration 1: Broad file access** (247 events - too noisy)
-```spl
-index=mac_edr
-| where file_path LIKE "%Library/Safari%" OR file_path LIKE "%Chrome%"
+```esql
+FROM logs-endpoint.events.file-*
+| WHERE @timestamp >= NOW() - 7 days
+  AND host.os.type == "macos"
+  AND (file.path LIKE "*/Library/Safari/*" OR file.path LIKE "*/Chrome/*")
+| LIMIT 100
 ```
 **Problem:** Can't distinguish legitimate from malicious
 
 **Iteration 2: Unsigned processes** (12 events - better)
-```spl
-index=mac_edr process_signature_status=invalid OR unsigned
-| where file_path LIKE sensitive paths AND unique_files > 5
+```esql
+FROM logs-endpoint.events.file-*
+| WHERE @timestamp >= NOW() - 7 days
+  AND host.os.type == "macos"
+  AND process.code_signature.trusted == false
+  AND file.path LIKE "*/Library/Cookies/Cookies.binarycookies"
+| STATS unique_files = COUNT_DISTINCT(file.path) BY host.name, process.name
+| WHERE unique_files > 5
+| LIMIT 100
 ```
 **Problem:** False positives from development tools
 
 **Iteration 3: Signature + behavior + timing** (1 TP, 0 FP - success!)
-```spl
-index=mac_edr process_signature_status!=valid
-| where (file_path LIKE sensitive paths)
-| stats earliest/latest, unique_files, accessed_files by process
-| where unique_files > 3 AND timespan < 300
-| lookup threat_intel_hashes
+```esql
+FROM logs-endpoint.events.file-*
+| WHERE @timestamp >= NOW() - 7 days
+  AND host.os.type == "macos"
+  AND process.code_signature.trusted == false
+  AND (
+    file.path LIKE "*/Library/Cookies/Cookies.binarycookies"
+    OR file.path LIKE "*/NoteStore.sqlite*"
+    OR file.path LIKE "*/Google/Chrome/*/Login Data"
+  )
+| STATS
+    first_seen = MIN(@timestamp),
+    last_seen = MAX(@timestamp),
+    unique_files = COUNT_DISTINCT(file.path),
+    accessed_files = VALUES(file.path)
+  BY host.name, user.name, process.name, process.executable
+| EVAL timespan_sec = DATE_DIFF("seconds", first_seen, last_seen)
+| WHERE unique_files > 3 AND timespan_sec < 300
+| SORT unique_files DESC
+| LIMIT 100
 ```
 
 ### Results
@@ -201,12 +224,21 @@ file_path IN crontab locations, action IN modified/created
 **Problem:** Need to filter known automation accounts
 
 **Iteration 3: Anomaly + permissions + trigger analysis** (2 TP, 0 FP - success!)
-```spl
-index=aws_cloudtrail (Lambda creation OR function update OR event mapping)
-| join lambda_role with AttachRolePolicy (admin policies)
-| join function_name with triggers (API Gateway OR EventBridge)
-| where NOT in known_automation_accounts
-| where time_since_creation < 3600
+```esql
+FROM logs-aws.cloudtrail-*
+| WHERE @timestamp >= NOW() - 7 days
+  AND event.action IN ("CreateFunction20150331", "UpdateFunctionCode20150331v2", "AttachRolePolicy", "CreateEventSourceMapping")
+  AND NOT user.name IN ("terraform-ci", "github-actions-deploy")
+| STATS
+    actions = VALUES(event.action),
+    first_seen = MIN(@timestamp),
+    last_seen = MAX(@timestamp),
+    event_count = COUNT(*)
+  BY cloud.account.id, user.name, source.ip
+| EVAL span_sec = DATE_DIFF("seconds", first_seen, last_seen)
+| WHERE span_sec < 3600 AND event_count >= 2
+| SORT event_count DESC
+| LIMIT 100
 ```
 
 ### Results
@@ -278,7 +310,7 @@ index=aws_cloudtrail (Lambda creation OR function update OR event mapping)
 
 ## Try These Hunts in Your Environment
 
-All hunt templates and queries are available in `hunts/` and `queries/` directories. Adapt to your data sources (Splunk, Sentinel, Elastic, Chronicle) and environment.
+All hunt templates and queries are available in `hunts/` and `queries/` directories, written natively in Elastic ES|QL and EQL using ECS fields.
 
 **Start with:**
 1. Review hunt documentation

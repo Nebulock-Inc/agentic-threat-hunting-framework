@@ -45,7 +45,7 @@ The container includes:
 - ATHF CLI installed in editable mode
 - All optional dependencies:
   - scikit-learn (for similarity search)
-  - requests (for Splunk integration)
+  - requests (for Elastic Stack / SIEM integration)
 - Git (for version control)
 - GitHub CLI (`gh`) - for repository operations
 - AWS CLI v2 - for AWS Bedrock access (optional LLM provider)
@@ -70,7 +70,7 @@ The docker-compose.yml mounts the current directory into `/app`, so changes to A
 
 ```bash
 # Inside container
-pip install -e ".[similarity,splunk]"
+pip install -e ".[similarity,elastic]"
 ```
 
 ## LLM Provider Configuration (For ATHF Agents)
@@ -386,7 +386,7 @@ docker-compose up -d
 
 **CLI commands not found:**
 - Verify installation: `pip list | grep agentic`
-- Reinstall: `pip install -e ".[similarity,splunk]"`
+- Reinstall: `pip install -e ".[similarity,elastic]"`
 
 **Permission errors:**
 - The container runs as the unprivileged `athf` user

@@ -33,7 +33,7 @@ ARCHIVAL = {"HOLD", "DROP", "RECURRING_HUNT"}
 VERDICTS = DEPLOYABLE | ARCHIVAL
 CRITERIA_POINTS = {"PASS": 1.0, "PARTIAL": 0.5, "FAIL": 0.0}
 GATES = ("generalizable", "additive", "tunable", "exposure_tested", "sustainable")
-ENGINES = {"sigma", "sql", "sch_sql", "composite"}
+ENGINES = {"esql", "eql", "sigma", "sql", "sch_sql", "composite"}
 STATUSES = {"TEST", "PRODUCTION", "DISABLED"}
 
 # Field names that have held prerequisites in some draft but are not the declared

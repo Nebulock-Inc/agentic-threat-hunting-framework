@@ -53,7 +53,7 @@ agentic-threat-hunting-framework/
 │   ├── core/              # Hunt parsing and validation
 │   └── utils/             # Helper utilities
 ├── hunts/                 # Hunt hypothesis cards (H-XXXX.md)
-├── queries/               # Query implementations (H-XXXX.spl/kql)
+├── queries/               # Query implementations (H-XXXX.esql/.eql)
 ├── runs/                  # Hunt execution results (H-XXXX_YYYY-MM-DD.md)
 ├── templates/             # LOCK-structured hunt templates
 ├── knowledge/             # Threat hunting expertise
@@ -127,16 +127,21 @@ See [hunts/H-0001.md](../hunts/production/2026/Q1/H-0001.md) for a complete exam
 
 **Learn**
 Recent CTI indicates increased SSH brute force activity targeting cloud infrastructure.
-Available data: Linux auth.log via Splunk (index=linux_secure)
+Available data: Linux auth.log via Elastic Security (`logs-system.auth-*`)
 
 **Observe**
 Adversaries may attempt multiple SSH authentication failures from a single source IP.
 Successful login after many failures is highly suspicious.
 
 **Check**
-index=linux_secure action=failure
-| stats count by src_ip
-| where count > 20
+FROM logs-system.auth-*
+| WHERE @timestamp >= NOW() - 24 hours
+  AND event.category == "authentication"
+  AND event.outcome == "failure"
+| STATS failed_attempts = COUNT(*) BY source.ip
+| WHERE failed_attempts > 20
+| SORT failed_attempts DESC
+| LIMIT 100
 
 **Keep**
 Found 3 IPs with >100 attempts.
@@ -167,18 +172,18 @@ Example customization:
 ## Data Sources
 
 ### SIEM / Log Aggregation
-- **Platform:** Splunk Enterprise
-- **Indexes:**
-  - `index=winlogs` - Windows Event Logs
-  - `index=linux_secure` - Linux auth.log
-  - `index=edr` - CrowdStrike Falcon telemetry
+- **Platform:** Elastic Security (Elastic Stack 8.x/9.x or Elastic Cloud Serverless)
+- **Data Streams:**
+  - `logs-windows.security-*` - Windows Event Logs
+  - `logs-system.auth-*` - Linux auth.log
+  - `logs-endpoint.events.*` - Elastic Defend telemetry
 - **Retention:** 90 days
-- **Query Language:** SPL
+- **Query Language:** ES|QL (primary), EQL (sequence)
 
 ### EDR / Endpoint Security
-- **Platform:** CrowdStrike Falcon
+- **Platform:** Elastic Defend
 - **Telemetry:** Process execution, network connections, file modifications
-- **Query Access:** Splunk integration via index=edr
+- **Query Access:** Native `athf elastic esql` / `athf elastic eql` and `athf-mcp`
 ```
 
 ### Review hunting-knowledge.md
@@ -324,7 +329,8 @@ Level 3 is about giving AI the ability to execute queries and interact with your
 
 Start with the tool you use most frequently:
 
-- **Splunk:** [integrations/quickstart/splunk.md](../integrations/quickstart/splunk.md)
+- **Elastic SIEM (Native API & CLI):** [integrations/quickstart/elastic-api.md](../integrations/quickstart/elastic-api.md)
+- **Elastic MCP (ATHF MCP & Agent Builder MCP):** [integrations/quickstart/elastic-mcp.md](../integrations/quickstart/elastic-mcp.md)
 - **Other tools:** Browse [integrations/MCP_CATALOG.md](../integrations/MCP_CATALOG.md)
 
 ### Setup Process
@@ -462,7 +468,7 @@ athf init --non-interactive             # Use defaults
 
 **At Level 3:**
 
-- Connect your most-used tool (Splunk, CrowdStrike, etc.)
+- Connect your Elastic Stack / Elastic Cloud Serverless deployment (`athf elastic test` & `athf-mcp`)
 - Run a full hunt with AI executing queries (AI can use `athf hunt new` to document results)
 - Measure time saved vs. manual execution
 

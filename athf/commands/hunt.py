@@ -309,7 +309,7 @@ def new(
             derived = _default_tactics_for_technique(hunt_technique)
             hunt_tactics = derived if derived else ["collection"]
         hunt_platforms = list(platform) if platform else ["Windows"]
-        hunt_data_sources = list(data_source) if data_source else ["SIEM", "EDR"]
+        hunt_data_sources = list(data_source) if data_source else ["Elastic Security", "Elastic Defend"]
         hunt_type = hunt_type or DEFAULT_HUNT_TYPE
         # Infer only from platforms the user actually named: the ["Windows"]
         # fallback above would otherwise stamp cloud hunts as "endpoint".
@@ -345,8 +345,8 @@ def new(
 
         # Data sources
         console.print("\n5. Data Sources (comma-separated):")
-        console.print(f"   Examples: [cyan]{config.get('siem', 'SIEM')}, {config.get('edr', 'EDR')}, Network Logs[/cyan]")
-        default_sources = ",".join(data_source) if data_source else f"{config.get('siem', 'SIEM')}, {config.get('edr', 'EDR')}"
+        console.print(f"   Examples: [cyan]{config.get('siem', 'Elastic Security')}, {config.get('edr', 'Elastic Defend')}, logs-windows.*[/cyan]")
+        default_sources = ",".join(data_source) if data_source else f"{config.get('siem', 'Elastic Security')}, {config.get('edr', 'Elastic Defend')}"
         ds_input = Prompt.ask("   Data Sources", default=default_sources)
         hunt_data_sources = [ds.strip() for ds in ds_input.split(",")]
 

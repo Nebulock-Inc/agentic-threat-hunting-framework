@@ -44,7 +44,7 @@ Every event has an `event_type` from this closed set:
 | `event_type`         | When it fires                                       | Auto-recorded? |
 | -------------------- | --------------------------------------------------- | -------------- |
 | `llm_call`           | LLM API completion (tokens + cost + duration)       | Yes            |
-| `query`              | Data-source query (Splunk, Elasticsearch, Athena, …) | Vault-side     |
+| `query`              | Elastic SIEM / data-source query (ES\|QL, EQL, etc.) | Vault-side     |
 | `web_search`         | Tavily / web search                                 | Yes            |
 | `similarity_search`  | TF-IDF similarity (`athf similar`)                  | Yes            |
 | `hunt_outcome`       | Hunt-level verdict (see the ladder below)           | Manual         |

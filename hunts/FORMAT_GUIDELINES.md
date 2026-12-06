@@ -76,7 +76,7 @@ hunt_type: hypothesis              # Hunt category: hypothesis | baseline | mode
 platform: [Windows, macOS, Linux]  # Target platforms - array format (required)
 tactics: [credential-access]       # MITRE ATT&CK tactics (required)
 techniques: [T1003.001]            # MITRE ATT&CK technique IDs (required)
-data_sources: [Splunk]             # SIEM/log platforms used (required)
+data_sources: [Elastic Security]             # Elastic data streams / security sources used (required)
 related_hunts: []                  # Related hunt IDs (optional)
 findings_count: 0                  # Total findings discovered (optional)
 findings: []                       # Verdict-tagged findings (optional) - see Verdict Ladder
@@ -105,7 +105,7 @@ tags: [credential-theft]           # Freeform categorization tags (optional)
 | `platform` | array | Operating systems or environments targeted | `[Windows, macOS, Linux]`, `[Cloud]`, `[Network]` |
 | `tactics` | array | MITRE ATT&CK tactics (lowercase with hyphens) | `[credential-access, persistence]` |
 | `techniques` | array | MITRE ATT&CK technique IDs | `[T1003.001, T1558.003]` |
-| `data_sources` | array | SIEM, EDR, or log platforms used | `[Splunk, Sentinel, Elasticsearch]` |
+| `data_sources` | array | Elastic SIEM data streams, EDR, or log platforms used | `[Elastic Security, Elastic Defend, logs-endpoint.events.*]` |
 
 #### Optional Fields
 
@@ -272,7 +272,7 @@ hunt_type: hypothesis
 platform: [macOS]
 tactics: [collection]
 techniques: [T1005]
-data_sources: [Splunk]
+data_sources: [Elastic Security]
 related_hunts: []
 findings_count: 0
 findings: []
@@ -295,7 +295,7 @@ hunt_type: hypothesis
 platform: [Windows]
 tactics: [credential-access]
 techniques: [T1558.003]
-data_sources: [Splunk, Windows Event Logs]
+data_sources: [Elastic Security, logs-windows.security-*]
 related_hunts: [H-0015, H-0038]
 findings_count: 15
 findings:

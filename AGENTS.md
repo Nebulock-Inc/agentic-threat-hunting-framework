@@ -212,11 +212,11 @@ See [environment.md](environment.md) for documenting your organization's data so
 
 **AI Note:** Always verify data sources exist in the user's environment.md before generating queries or hunt hypotheses.
 
-**Supported Integrations:** Any data source with query capabilities
+**Primary Query Store:** Elastic Stack / Elastic Security SIEM (`athf elastic` CLI & `athf-mcp` Elastic tools)
+**Primary Query Language:** ES|QL (Elasticsearch Query Language); **Secondary:** EQL (Event Query Language) for sequence hunting
+**Telemetry Schema:** Elastic Common Schema (ECS) — see [knowledge/ECS_SCHEMA_REFERENCE.md](knowledge/ECS_SCHEMA_REFERENCE.md)
 
-**Common Examples:** Splunk, Elasticsearch, Athena, BigQuery, PostgreSQL, Microsoft Sentinel, Sumo Logic, etc.
-
-**Integration-Specific Guidance:** Organizations should create `integrations/<datasource>/AGENTS.md` files for data source-specific query syntax, field naming, and best practices.
+**Integration-Specific Guidance:** See [integrations/elastic/AGENTS.md](integrations/elastic/AGENTS.md) for ES|QL/EQL query patterns, COUNT-FIRST guardrails, ECS fields, and Elastic Security API workflows.
 
 ---
 
@@ -290,13 +290,11 @@ This repository follows the **LOCK pattern**:
 
 ### Data Source-Specific Guidance
 
-Query syntax, field naming, and performance optimization vary by data source. Refer to integration-specific AGENTS.md files in your workspace:
+Refer to the Elastic integration guide for ES|QL/EQL syntax, ECS field mappings, and performance guardrails:
 
-- `integrations/splunk/AGENTS.md` - SPL query patterns, search modes
-- `integrations/elasticsearch/AGENTS.md` - Query DSL, aggregations
-- `integrations/athena/AGENTS.md` - Presto SQL, partition optimization
+- `integrations/elastic/AGENTS.md` - ES|QL (primary) and EQL (sequence) query patterns, Elastic Security SIEM workflows, API key auth (8.x/9.x & Serverless)
 
-**See your workspace `integrations/` directory for deployed data source guidance.**
+**Always check `integrations/elastic/AGENTS.md` before executing Elastic queries.**
 
 ### Hypothesis Validation
 
@@ -348,7 +346,7 @@ The gate does not read your `confirmation` text and decide whether it sounds lik
 findings:
   - subject: web-prod-04
     verdict: confirmed
-    evidence: OCSF process_activity shows sh writing /var/spool/cron/crontabs/svc_deploy
+    evidence: ECS logs-endpoint.events.process-* shows sh writing /var/spool/cron/crontabs/svc_deploy
     confirmation:
       method: host_forensics          # must be a capability the producer declared
       produced_by: ir-team            # must exist in .athfconfig.yaml provenance.producers
@@ -359,7 +357,7 @@ findings:
 
 **Capabilities are declared in `.athfconfig.yaml`, never in the finding.** If you write `capabilities:`, `analyst_capabilities:`, or `producer_capabilities:` inside a finding, validation refuses it outright. You cannot grant yourself the ability to confirm.
 
-**If you can only run queries, your ceiling is `suspected` — permanently.** A producer whose declared capabilities are all corpus-reading (`clickhouse_query`, `siem_search`, `log_review`) cannot reach `confirmed` no matter what it writes. That is by construction, not an obstacle to route around. Do not add capabilities to config to unblock yourself; report to the user that confirmation requires out-of-corpus work.
+**If you can only run queries, your ceiling is `suspected` — permanently.** A producer whose declared capabilities are all corpus-reading (`esql_query`, `eql_query`, `elastic_search`, `siem_search`, `log_review`) cannot reach `confirmed` no matter what it writes. That is by construction, not an obstacle to route around. Do not add capabilities to config to unblock yourself; report to the user that confirmation requires out-of-corpus work.
 
 **No producers declared means no `confirmed`.** A workspace with no `provenance` section refuses every `confirmed` entry. That is intended: the absence of a declaration is not permission.
 
@@ -549,7 +547,7 @@ athf hunt new --research R-0001 --non-interactive
 
 - Deep understanding of system internals before hunting (Skill 1: System Research)
 - Adversary tradecraft is mapped to available telemetry (Skill 2: Adversary Tradecraft via web search)
-- Telemetry gaps identified early (Skill 3: OCSF Field Mapping)
+- Telemetry gaps identified early (Skill 3: ECS Field Mapping)
 - Past hunts are reviewed to avoid duplication (Skill 4: Related Work)
 - Hunt hypotheses are informed by structured research (Skill 5: Synthesis)
 
@@ -557,7 +555,7 @@ athf hunt new --research R-0001 --non-interactive
 
 1. **System Research** - How does this technology normally work?
 2. **Adversary Tradecraft** - Attack techniques (web search via Tavily)
-3. **Telemetry Mapping** - OCSF field availability analysis
+3. **Telemetry Mapping** - Elastic Common Schema (ECS) field & data stream availability analysis
 4. **Related Work** - Past hunt correlation via semantic search
 5. **Research Synthesis** - Key findings, gaps, recommended hypothesis
 
@@ -705,7 +703,7 @@ ATHF includes bundled hunting knowledge files to inform hunt hypotheses and quer
 **Data sources AI can access:**
 - `hunts/` folder and past hunt files
 - `research/` folder (R-XXXX.md documents) - **NEW**
-- Data sources via integrations (Splunk, etc. - via CLI or MCP)
+- Elastic SIEM / Elasticsearch & Kibana Security via `athf elastic` CLI or `athf-mcp` (`athf_elastic_*` tools)
 - Web search via Tavily API (`athf research new`) - **NEW**
 - User's environment.md
 

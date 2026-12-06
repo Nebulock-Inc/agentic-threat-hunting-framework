@@ -187,11 +187,11 @@ Use the next available hunt number."
 **Step 5: Generate Query (2-3 min)**
 
 ```
-You: "Generate a Splunk query with:
+You: "Generate an Elastic ES|QL query with:
 - Time bounds (last 14 days)
-- Result limits (head 1000)
+- Result limits (LIMIT 1000)
 - False positive filters from past hunts
-- Save as queries/H-XXXX.spl"
+- Save as queries/H-XXXX.esql"
 ```
 
 ---
@@ -343,7 +343,7 @@ false positives from monitoring tools and AV scanners - I'll incorporate those l
 [Reads environment.md]
 
 I see you have Windows endpoints with Sysmon Event ID 10 (ProcessAccess) logging
-to Splunk (index=winlogs) and CrowdStrike EDR. Good visibility for this hunt.
+to Elastic Security (`logs-windows.sysmon_operational-*`) and Elastic Defend (`logs-endpoint.events.*`). Good visibility for this hunt.
 
 Here's the LOCK-structured hypothesis:
 
@@ -391,17 +391,22 @@ Suspicious indicators:
 ## CHECK: Execute & Analyze
 
 ### Hunting Queries
-```spl
-/* H-XXXX | T1003.001 | LSASS Memory Access Detection */
-
-index=winlogs sourcetype=sysmon EventCode=10
-TargetImage="*\\lsass.exe"
-(GrantedAccess=0x1010 OR GrantedAccess=0x1038 OR GrantedAccess=0x1410 OR GrantedAccess=0x1fffff)
-| search NOT [| inputlookup known_good_lsass_access.csv | fields SourceImage]
-| eval suspicious_path=if(match(SourceImage, "(?i)(temp|download|appdata\\\\local)"), "Yes", "No")
-| stats count by SourceImage, TargetImage, GrantedAccess, suspicious_path
-| where suspicious_path="Yes" OR count > 10
-| head 1000
+```esql
+// H-XXXX | T1003.001 | LSASS Memory Access Detection
+FROM logs-windows.sysmon_operational-*
+| WHERE @timestamp >= NOW() - 14 days
+  AND event.code == "10"
+  AND winlog.event_data.TargetImage LIKE "*\\lsass.exe"
+  AND winlog.event_data.GrantedAccess IN ("0x1010", "0x1038", "0x1410", "0x1fffff")
+  AND NOT process.executable IN ("C:\\Program Files\\Elastic\\Endpoint\\elastic-endpoint.exe", "C:\\ProgramData\\Microsoft\\Windows Defender\\Platform\\*\\MsMpEng.exe")
+| EVAL suspicious_path = CASE(
+    winlog.event_data.SourceImage RLIKE "(?i).*(temp|download|appdata\\\\local).*", "Yes",
+    "No"
+  )
+| STATS access_count = COUNT(*) BY host.name, winlog.event_data.SourceImage, winlog.event_data.TargetImage, winlog.event_data.GrantedAccess, suspicious_path
+| WHERE suspicious_path == "Yes" OR access_count > 10
+| SORT access_count DESC
+| LIMIT 1000
 ```
 
 **Time Range:** Last 14 days
@@ -422,7 +427,7 @@ TargetImage="*\\lsass.exe"
 Would you like me to:
 
 - Create this as H-XXXX.md?
-- Draft the Splunk query with safety bounds?
+- Draft the Elastic ES|QL query with safety bounds?
 - Create a CSV lookup for known-good processes?
 
 ```
@@ -576,6 +581,6 @@ Before finalizing any AI-generated content:
 - **Basic Prompts:** [basic-prompts.md](basic-prompts.md) for Level 0-1
 - **Hunt Template:** [../templates/HUNT_LOCK.md](../templates/HUNT_LOCK.md)
 - **Real Examples:** [../hunts/H-0001.md](../hunts/production/2026/Q1/H-0001.md), [../hunts/H-0002.md](../hunts/production/2026/Q1/H-0002.md)
-- **Repository Context:** [AGENTS.md](../../../AGENTS.md)
+- **Repository Context:** [AGENTS.md](../AGENTS.md)
 
 **Remember: AI augments, doesn't replace. Always validate, always learn, always improve.**

@@ -9,11 +9,11 @@ from athf.commands.investigate import investigate
 from athf.commands.research import research
 from athf.commands.similar import similar
 
-# Optional: Splunk integration (requires requests package)
+# Elastic Stack & Elastic Security (SIEM) primary query store integration
 try:
-    from athf.commands.splunk import splunk
+    from athf.commands.elastic import elastic
 except ImportError:
-    splunk = None  # type: ignore[assignment]
+    elastic = None  # type: ignore[assignment]
 
 __all__ = [
     "attack",
@@ -24,5 +24,5 @@ __all__ = [
     "context",
     "similar",
     "env",
-    "splunk",
+    "elastic",
 ]

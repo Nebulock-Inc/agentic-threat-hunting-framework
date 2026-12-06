@@ -42,10 +42,15 @@ Form a hypothesis about what the adversary might be doing.
 
 Test the hypothesis using bounded queries or scripts.
 
-**Example (Splunk):**
+**Example (Elastic ES|QL):**
 
-```spl
-index=winlogs EventCode=4688 CommandLine="*rundll32*" NOT Signed="TRUE"
+```esql
+FROM logs-endpoint.events.process-*, logs-windows.sysmon_operational-*
+| WHERE @timestamp >= NOW() - 7 days
+  AND process.command_line LIKE "*rundll32*"
+  AND process.code_signature.trusted == false
+| KEEP @timestamp, host.name, user.name, process.name, process.command_line, process.parent.name
+| LIMIT 100
 ```
 
 **What to include:**
@@ -85,12 +90,13 @@ Adversaries may execute PowerShell commands remotely or invoke WMI for lateral m
 Suspicious behavior includes PowerShell or wmiprvse.exe processes initiated by non-admin accounts or targeting multiple remote systems in a short time window.
 
 **Check**
-index=sysmon OR index=edr
-(EventCode=1 OR EventCode=10)
-| search (Image="*powershell.exe" OR Image="*wmiprvse.exe")
-| stats count dc(DestinationHostname) as unique_targets by User, Computer, CommandLine
-| where unique_targets > 3
-| sort - unique_targets
+FROM logs-windows.sysmon_operational-*, logs-endpoint.events.process-*
+| WHERE @timestamp >= NOW() - 7 days
+  AND process.name IN ("powershell.exe", "wmiprvse.exe")
+| STATS event_count = COUNT(*), unique_targets = COUNT_DISTINCT(destination.address) BY user.name, host.name, process.command_line
+| WHERE unique_targets > 3
+| SORT unique_targets DESC
+| LIMIT 100
 
 **Keep**
 Detected two accounts showing lateral movement patterns:
@@ -127,7 +133,7 @@ Next iteration: expand to include remote registry and PSExec telemetry for broad
 
 - Always include time bounds in queries
 - Limit result sets to avoid expensive operations
-- Document the query language (Splunk, KQL, SQL, etc.)
+- Document the query language (ES|QL or EQL) and target Elastic data streams
 
 **For Keep:**
 

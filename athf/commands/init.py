@@ -29,8 +29,8 @@ PROVENANCE_STUB = """
 # Until a producer is declared here, no finding can reach 'confirmed' — only
 # 'suspected'. That is intended, not a misconfiguration.
 #
-# Capabilities that only read the log corpus (clickhouse_query, siem_search,
-# log_review, splunk_search, sql_query, ...) never satisfy the gate: the corpus
+# Capabilities that only read the log corpus (elastic_search, esql_query,
+# eql_query, siem_search, log_review, sql_query, ...) never satisfy the gate: the corpus
 # cannot corroborate itself. Declare them anyway if they are accurate — they are
 # honest work — but reaching 'confirmed' needs something outside the logs.
 #
@@ -51,7 +51,7 @@ PROVENANCE_STUB = """
 #     detection-eng:
 #       capabilities: [siem_search, range_reproduction]
 #     baseline-agent:
-#       capabilities: [clickhouse_query]   # query-only: capped at 'suspected'
+#       capabilities: [esql_query, eql_query]   # query-only: capped at 'suspected'
 """
 
 
@@ -93,8 +93,8 @@ def init(path: str, non_interactive: bool) -> None:
     \b
     Interactive setup will ask you:
       1. Workspace name (default: directory name)
-      2. SIEM platform (Splunk, Sentinel, Elastic, etc.)
-      3. EDR platform (CrowdStrike, SentinelOne, etc.)
+      2. SIEM platform (default: Elastic Security)
+      3. EDR platform (Elastic Defend, CrowdStrike, SentinelOne, etc.)
       4. Hunt ID prefix (default: H-)
       5. Hunt retention period (default: 365 days)
 
@@ -173,9 +173,11 @@ def _default_config(base_path: Path) -> dict:
     return {
         "workspace_name": base_path.name,
         "hunt_prefix": "H-",
-        "siem": "Splunk",
-        "edr": "CrowdStrike",
-        "query_language": "SPL",
+        "siem": "Elastic Security",
+        "edr": "Elastic Defend",
+        "query_language": "ES|QL",
+        "secondary_query_language": "EQL",
+        "schema": "ECS",
         "hunt_retention_days": 365,
     }
 
@@ -192,21 +194,29 @@ def _interactive_config(base_path: Path) -> dict:
     )
     config["workspace_name"] = workspace_name
 
-    # SIEM
+    # SIEM (Elastic Security primary)
     siem = Prompt.ask(
-        "2. What SIEM do you use?", choices=["Splunk", "Sentinel", "Elastic", "Chronicle", "Other"], default="Splunk"
+        "2. What Elastic deployment type are you using?",
+        choices=["Elastic Security", "Elastic Cloud Serverless", "Elastic Stack (Self-Managed)"],
+        default="Elastic Security",
     )
     config["siem"] = siem
 
-    # Query language mapping
-    query_lang_map = {"Splunk": "SPL", "Sentinel": "KQL", "Elastic": "Lucene", "Chronicle": "YARA-L", "Other": "Custom"}
-    config["query_language"] = query_lang_map.get(siem, "SPL")
+    # Query language
+    query_lang = Prompt.ask(
+        "   Primary query language",
+        choices=["ES|QL", "EQL"],
+        default="ES|QL",
+    )
+    config["query_language"] = query_lang
+    config["secondary_query_language"] = "EQL" if query_lang == "ES|QL" else "ES|QL"
+    config["schema"] = "ECS"
 
     # EDR
     edr = Prompt.ask(
-        "3. What's your primary EDR?",
-        choices=["CrowdStrike", "SentinelOne", "Defender", "Carbon Black", "Other"],
-        default="CrowdStrike",
+        "3. What's your primary EDR / Endpoint telemetry source?",
+        choices=["Elastic Defend", "CrowdStrike", "SentinelOne", "Defender", "Other"],
+        default="Elastic Defend",
     )
     config["edr"] = edr
 
@@ -233,10 +243,11 @@ This file provides context to AI assistants about your threat hunting environmen
 
 ### SIEM / Log Aggregation
 - **Platform:** {config['siem']}
-- **Query Language:** {config['query_language']}
-- **Indexes:** [Add your indexes here]
+- **Primary Query Language:** {config['query_language']} (Secondary: {config.get('secondary_query_language', 'EQL')})
+- **Schema:** Elastic Common Schema (ECS)
+- **Data Streams / Indices:** `logs-*`, `logs-endpoint.events.*`, `logs-windows.*`, `.alerts-security.alerts-*`
 - **Retention:** 90 days
-- **Access:** [Add access method]
+- **Access:** API Key authentication (`ELASTIC_URL`, `KIBANA_URL`, `ELASTIC_API_KEY`) via `athf elastic` CLI / MCP
 
 ### EDR / Endpoint Security
 - **Platform:** {config['edr']}
@@ -368,27 +379,29 @@ tags: []
 
 ### Data Source Information
 
-- **Index/Data Source:** [SIEM index or data source]
+- **Data Stream / Index:** [e.g., `logs-endpoint.events.*`, `logs-windows.security-*`]
 - **Time Range:** [Date range for hunt]
 - **Events Analyzed:** [Approximate count]
-- **Data Quality:** [Assessment of data completeness]
+- **Data Quality:** [Assessment of ECS field population and data completeness]
 
 ### Hunting Queries
 
-#### Initial Query
+#### Initial Query (ES|QL)
 
-```
-[Your initial query]
+```esql
+FROM logs-*
+| WHERE @timestamp >= NOW() - 7 days
+| LIMIT 100
 ```
 
 **Query Notes:**
 - [What did this query return?]
 - [What worked? What didn't?]
 
-#### Refined Query
+#### Refined Query (ES|QL or EQL)
 
-```
-[Your refined query after iterations]
+```esql
+[Your refined ES|QL or EQL query after iterations]
 ```
 
 **Refinement Rationale:**
@@ -450,10 +463,10 @@ customer-facing report.
 
 [Can this hunt become an automated detection rule?]
 
-**Proposed Detection:**
+**Proposed Detection (ES|QL or EQL Rule):**
 
-```
-[Detection rule if applicable]
+```esql
+[Elastic Security ES|QL or EQL detection rule query if applicable]
 ```
 
 ### Lessons Learned

@@ -197,7 +197,7 @@ def record_query(
     workspace: Optional[Union[str, Path]] = None,
     custom: Optional[Dict[str, Any]] = None,
 ) -> None:
-    """Record a single data-source query (Splunk, Elasticsearch, Athena, etc.).
+    """Record a single Elastic SIEM / data-source query (ES|QL, EQL, etc.).
 
     The SQL itself is **not** stored — only a hash, so query patterns can
     be grouped without leaking data.

@@ -53,7 +53,7 @@ agentic-threat-hunting-framework/
 │   ├── core/              # Hunt parsing and validation
 │   └── utils/             # Helper utilities
 ├── hunts/                 # Hunt hypothesis cards (H-XXXX.md)
-├── queries/               # Query implementations (H-XXXX.spl/kql)
+├── queries/               # Query implementations (H-XXXX.esql/.eql)
 ├── runs/                  # Hunt execution results (H-XXXX_YYYY-MM-DD.md)
 ├── templates/             # LOCK-structured hunt templates
 ├── knowledge/             # Threat hunting expertise
@@ -67,7 +67,7 @@ agentic-threat-hunting-framework/
 
 - [templates/](../templates/) - Ready-to-use LOCK hunt templates
 - [hunts/](../hunts/) - Example hunts showing the LOCK pattern
-- [AGENTS.md](../../../AGENTS.md) - Template for AI context (customize later)
+- [AGENTS.md](../AGENTS.md) - Template for AI context (customize later)
 
 ## Step 3: Document Your First Hunt (Level 1)
 
@@ -127,16 +127,21 @@ See [hunts/H-0001.md](../hunts/production/2026/Q1/H-0001.md) for a complete exam
 
 **Learn**
 Recent CTI indicates increased SSH brute force activity targeting cloud infrastructure.
-Available data: Linux auth.log via Splunk (index=linux_secure)
+Available data: Linux auth.log via Elastic Security (`logs-system.auth-*`)
 
 **Observe**
 Adversaries may attempt multiple SSH authentication failures from a single source IP.
 Successful login after many failures is highly suspicious.
 
 **Check**
-index=linux_secure action=failure
-| stats count by src_ip
-| where count > 20
+FROM logs-system.auth-*
+| WHERE @timestamp >= NOW() - 24 hours
+  AND event.category == "authentication"
+  AND event.outcome == "failure"
+| STATS failed_attempts = COUNT(*) BY source.ip
+| WHERE failed_attempts > 20
+| SORT failed_attempts DESC
+| LIMIT 100
 
 **Keep**
 Found 3 IPs with >100 attempts.
@@ -155,7 +160,7 @@ To make your hunts AI-accessible, add context files that describe your environme
 
 ### Customize AGENTS.md
 
-1. Open [AGENTS.md](../../../AGENTS.md)
+1. Open [AGENTS.md](../AGENTS.md)
 2. Update the following sections:
    - **Data Sources:** Replace placeholders with your actual SIEM indexes, EDR platforms, etc.
    - **Technology Stack:** List your security tools
@@ -167,18 +172,18 @@ Example customization:
 ## Data Sources
 
 ### SIEM / Log Aggregation
-- **Platform:** Splunk Enterprise
-- **Indexes:**
-  - `index=winlogs` - Windows Event Logs
-  - `index=linux_secure` - Linux auth.log
-  - `index=edr` - CrowdStrike Falcon telemetry
+- **Platform:** Elastic Security (Elastic Stack 8.x/9.x or Elastic Cloud Serverless)
+- **Data Streams:**
+  - `logs-windows.security-*` - Windows Event Logs
+  - `logs-system.auth-*` - Linux auth.log
+  - `logs-endpoint.events.*` - Elastic Defend telemetry
 - **Retention:** 90 days
-- **Query Language:** SPL
+- **Query Language:** ES|QL (primary), EQL (sequence)
 
 ### EDR / Endpoint Security
-- **Platform:** CrowdStrike Falcon
+- **Platform:** Elastic Defend
 - **Telemetry:** Process execution, network connections, file modifications
-- **Query Access:** Splunk integration via index=edr
+- **Query Access:** Native `athf elastic esql` / `athf elastic eql` and `athf-mcp`
 ```
 
 ### Review hunting-knowledge.md
@@ -190,6 +195,38 @@ The repository includes [knowledge/hunting-knowledge.md](../knowledge/hunting-kn
 - Analytical rigor best practices
 
 **No changes needed** - this file provides universal hunting expertise that AI assistants will apply to your environment.
+
+### Configure an LLM Provider (Optional)
+
+ATHF agents and research commands can use any LLM provider. Without one, they fall back to template-based output — still useful, but without AI-enhanced analysis.
+
+Set **one** of the following environment variables and ATHF auto-detects your provider:
+
+| Provider           | Environment Variable                              | Install Extra                   |
+|--------------------|---------------------------------------------------|---------------------------------|
+| Anthropic (Claude) | `ANTHROPIC_API_KEY`                               | `pip install 'agentic-threat-hunting-framework[anthropic]'` |
+| OpenAI (GPT)       | `OPENAI_API_KEY`<br/>`OPENAI_API_HOST` (optional) | `pip install 'agentic-threat-hunting-framework[openai]'`    |
+| AWS Bedrock        | `AWS_PROFILE` or `AWS_ACCESS_KEY_ID`              | `pip install 'agentic-threat-hunting-framework[bedrock]'`   |
+| Ollama (local)     | `OLLAMA_HOST` (default: `localhost:11434`)        | `pip install 'agentic-threat-hunting-framework[ollama]'`    |
+| Any via LiteLLM    | varies                                            | `pip install 'agentic-threat-hunting-framework[litellm]'`   |
+
+```bash
+# Example: configure OpenAI
+export OPENAI_API_KEY=sk-...
+# Example: configure custom OpenAI-compatible endpoint
+export OPENAI_API_HOST=https://api.example.com/v1
+# Example: configure a local Ollama instance
+export OLLAMA_HOST=http://localhost:11434
+```
+
+To override auto-detection and explicitly set a provider and model:
+
+```bash
+export ATHF_LLM_PROVIDER=openai
+export ATHF_LLM_MODEL=gpt-4o
+```
+
+See [`config/.env.example`](../config/.env.example) for all supported variables.
 
 ### Test AI Integration and Agent Framework (v0.3.0+)
 
@@ -292,7 +329,8 @@ Level 3 is about giving AI the ability to execute queries and interact with your
 
 Start with the tool you use most frequently:
 
-- **Splunk:** [integrations/quickstart/splunk.md](../integrations/quickstart/splunk.md)
+- **Elastic SIEM (Native API & CLI):** [integrations/quickstart/elastic-api.md](../integrations/quickstart/elastic-api.md)
+- **Elastic MCP (ATHF MCP & Agent Builder MCP):** [integrations/quickstart/elastic-mcp.md](../integrations/quickstart/elastic-mcp.md)
 - **Other tools:** Browse [integrations/MCP_CATALOG.md](../integrations/MCP_CATALOG.md)
 
 ### Setup Process
@@ -430,7 +468,7 @@ athf init --non-interactive             # Use defaults
 
 **At Level 3:**
 
-- Connect your most-used tool (Splunk, CrowdStrike, etc.)
+- Connect your Elastic Stack / Elastic Cloud Serverless deployment (`athf elastic test` & `athf-mcp`)
 - Run a full hunt with AI executing queries (AI can use `athf hunt new` to document results)
 - Measure time saved vs. manual execution
 

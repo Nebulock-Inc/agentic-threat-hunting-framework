@@ -8,10 +8,16 @@ For template structure details, see [FORMAT_GUIDELINES.md](FORMAT_GUIDELINES.md)
 
 ```
 hunts/
-├── H-0001.md    ← macOS Data Collection via AppleScript Detection (T1005)
-├── H-0002.md    ← Linux Crontab Persistence Detection (T1053.003)
-├── H-0003.md    ← AWS Lambda Persistence Detection (T1546.004)
-└── H-####.md    ← Your next hunt
+├── production/          ← Production hunts
+│   └── 2026/
+│       └── Q1/
+│           ├── H-0001.md    ← macOS Data Collection via AppleScript Detection (T1005)
+│           ├── H-0002.md    ← Linux Crontab Persistence Detection (T1053.003)
+│           └── H-0003.md    ← AWS Lambda Persistence Detection (T1546.004)
+└── test/                ← Test hunts
+    └── 2026/
+        └── Q1/
+            └── H-####.md    ← Your next test hunt
 ```
 
 Each file is a complete hunt from planning through execution results.
@@ -35,7 +41,7 @@ athf hunt new --technique T1110.001 --title "SSH Brute Force Detection" --platfo
 Copy the template and fill it out:
 
 ```bash
-cp ../templates/HUNT_LOCK.md hunts/H-0004.md
+cp ../templates/HUNT_LOCK.md hunts/H-0100.md
 ```
 
 **Either way, start with the LEARN section:**
@@ -154,10 +160,10 @@ At Level 3, you can connect MCPs to execute hunts directly through Claude.
 
 MCP (Model Context Protocol) servers let Claude interact with your security tools:
 
-- Execute Splunk queries
+- Execute Elastic ES|QL and EQL queries
 - Analyze results automatically
-- Create tickets with findings
-- Enrich data with threat intel
+- Open Elastic Security cases with findings
+- Inspect live Elastic Security detection rules and exception lists
 
 ### Example Workflow
 
@@ -165,11 +171,11 @@ MCP (Model Context Protocol) servers let Claude interact with your security tool
 User: "Run hunt H-0001"
 
 Claude:
-1. Reads H-0001.md hypothesis and queries
-2. Executes Splunk query via MCP
-3. Analyzes results and identifies TPs/FPs
+1. Reads H-0001.md hypothesis and ES|QL / EQL queries
+2. Executes Elastic query via `athf_elastic_esql` / `athf_elastic_eql`
+3. Analyzes results and identifies confirmed/suspected findings vs ruled-out items
 4. Updates hunt file with findings
-5. Creates tickets for true positives
+5. Creates Elastic Security cases for confirmed/suspected findings
 
 "Hunt completed. Found 3 brute force attempts. Created INC-2847."
 ```
@@ -177,8 +183,8 @@ Claude:
 ### Getting Started with MCPs
 
 1. **Setup guide:** [../integrations/README.md](../integrations/README.md)
-2. **Splunk walkthrough:** [../integrations/MCP_CATALOG.md](../integrations/MCP_CATALOG.md)
-3. **Splunk quickstart:** [../integrations/quickstart/splunk.md](../integrations/quickstart/splunk.md)
+2. **Elastic MCP catalog:** [../integrations/MCP_CATALOG.md](../integrations/MCP_CATALOG.md)
+3. **Elastic quickstarts:** [../integrations/quickstart/elastic-api.md](../integrations/quickstart/elastic-api.md) and [../integrations/quickstart/elastic-mcp.md](../integrations/quickstart/elastic-mcp.md)
 
 ### Time Savings
 

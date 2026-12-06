@@ -26,6 +26,10 @@ keywords = [
     "soc",
     "blue-team",
     "incident-response",
+    "elastic-security",
+    "elasticsearch",
+    "esql",
+    "eql",
     "threat-intelligence",
     "agentic-ai"
 ]
@@ -49,6 +53,7 @@ dependencies = [
     "rich>=10.0.0",
     "jinja2>=3.0.0",
     "python-dotenv>=0.19.0",
+    "requests>=2.25.0",
 ]
 
 [project.optional-dependencies]
@@ -70,7 +75,7 @@ docs = [
 similarity = [
     "scikit-learn>=1.0.0",
 ]
-splunk = [
+elastic = [
     "requests>=2.25.0",
 ]
 # LLM providers (choose one or use litellm for all)

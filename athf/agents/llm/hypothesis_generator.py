@@ -253,7 +253,7 @@ class HypothesisGeneratorAgent(LLMAgent[HypothesisGenerationInput, HypothesisGen
             hypothesis=hypothesis,
             justification=("Template-generated hypothesis (LLM disabled or failed)"),
             mitre_techniques=mitre_techniques,
-            data_sources=["EDR telemetry", "SIEM logs"],
+            data_sources=["Elastic Security (logs-*)", "Elastic Defend (logs-endpoint.events.*)"],
             expected_observables=[
                 "Process execution",
                 "Network connections",

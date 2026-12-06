@@ -162,7 +162,7 @@ hunts/
 
 ### With Detection-as-Code
 ```bash
-./tools/export_to_sigma.py queries/H-0001.spl
+./tools/export_to_elastic_rule.py queries/H-0001.esql
 ```
 
 ### With SOAR

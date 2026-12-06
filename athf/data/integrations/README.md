@@ -1,129 +1,81 @@
-# Level 3: Generative - Bring Your Own MCP
+# Level 3: Generative — Elastic Stack & Elastic SIEM Integration
 
-At Level 3, you extend Claude Code's capabilities by connecting MCP (Model Context Protocol) servers for the security tools you already use. This transforms the LOCK workflow from manual investigation to tool-integrated analysis.
+At Level 3, your AI assistant executes **ES|QL** and **EQL** queries directly against Elasticsearch and interacts with **Elastic Security (Kibana)** for alerts, detection rules, cases, and exception lists — transforming the LOCK workflow from manual copy-paste into tool-integrated hunting.
 
-## What Is Level 3?
-
-**Level 1 (Documented):** You manually document hunts in markdown files
-**Level 2 (Searchable):** Claude reads past hunts, applies expert hunting frameworks from knowledge/hunting-knowledge.md, and uses AGENTS.md for environmental context
-**Level 3 (Generative):** Claude executes queries, enriches data, and creates tickets through MCPs
-
-At Level 3, Claude doesn't just read about your tools - it **uses** them.
-
-## What Does Integration Mean?
-
-Instead of copying queries and results back and forth between Claude and your tools, **MCPs let Claude directly interact with your security stack**.
-
-**The transformation:**
-
-- **Before:** You describe your tools to Claude, manually run queries, paste results back
-- **After:** Claude executes queries, analyzes data, and takes actions through tool APIs
-
-**We demonstrate this with Splunk**, but the same principles apply to any tool with an MCP server.
-
-## How MCPs Enhance the LOCK Workflow
+## How Elastic Integration Enhances the LOCK Workflow
 
 ### Learn Phase
-
-**Without MCP:** Copy-paste threat intel into Claude
-**With MCP:** Claude queries threat intel platforms directly for TTP context
+- Pull open Elastic Security alerts (`athf elastic alerts` / `athf_elastic_alerts`) and existing rules (`athf elastic rules` / `athf_elastic_rules`) to understand current coverage and alert context.
 
 ### Observe Phase
-
-**Without MCP:** Manually list expected behaviors
-**With MCP:** Claude queries asset inventory to understand your environment
+- Verify live data streams (`athf elastic indices "logs-*"`) and ECS field availability (`athf elastic fields "logs-endpoint.events.*"`) before finalizing observables.
 
 ### Check Phase
-
-**Without MCP:** Copy queries into Splunk manually
-**With MCP:** Claude executes queries and analyzes results
+- Run COUNT-FIRST **ES|QL** queries (`athf elastic esql` / `athf_elastic_esql`) for baseline counts, aggregations, and anomaly triage.
+- Run **EQL** sequence queries (`athf elastic eql` / `athf_elastic_eql`) for stateful multi-step event correlation.
 
 ### Keep Phase
+- Escalate confirmed or suspected findings directly into Elastic Security Cases (`athf elastic case-create`) and check existing rules/exceptions before running GATES (`/gates --hunt H-XXXX`).
 
-**Without MCP:** Manually create Jira tickets
-**With MCP:** Claude auto-creates tickets with findings
+---
 
 ## Getting Started
 
-Ready to try Level 3? We provide a complete Splunk MCP integration walkthrough:
+ATHF provides two seamless ways to connect to **Elastic Stack 8.x / 9.x** (Elastic Cloud Hosted or self-managed) and **Elastic Cloud Serverless** — both using **API key authentication exclusively** (Basic Auth is not supported):
 
-**[Start the Splunk walkthrough →](MCP_CATALOG.md)**
+### Option 1: Native Elastic CLI & Python Client (`athf elastic`)
 
-Once you complete it, you'll understand how to integrate MCPs for any security tool.
+Best for CLI workflows, scripts, CI/CD, and direct agent terminal execution.
+
+**[Start with Native Elastic API Integration →](quickstart/elastic-api.md)**
+
+```bash
+export ELASTIC_URL="https://your-project.es.us-east-1.aws.elastic.cloud"
+export KIBANA_URL="https://your-project.kb.us-east-1.aws.elastic.cloud"
+export ELASTIC_API_KEY="your-encoded-api-key"
+
+athf elastic test
+athf elastic indices "logs-*"
+athf elastic esql 'FROM logs-endpoint.events.process-* | STATS c = COUNT(*) BY process.name | SORT c DESC | LIMIT 10' --from now-24h
+```
+
+### Option 2: MCP Integration (`athf-mcp` & Elastic Agent Builder MCP)
+
+Best for AI assistants (Claude Code, Cursor, Windsurf, Copilot) executing queries and hunting operations directly via MCP tools.
+
+**[Start with Elastic MCP Integration →](quickstart/elastic-mcp.md)**
+
+**Recommendation:** Use both — `athf-mcp` (and optionally Elastic Agent Builder MCP) for interactive AI sessions, and `athf elastic` CLI for scripts and terminal workflows.
+
+---
 
 ## Quick Example
 
-### Without MCP Integration (Level 2)
-
-```
-You: "Search for SSH brute force attempts in Splunk"
-Claude: "Here's a Splunk query you can run:
-index=linux_secure action=failure | stats count by src_ip"
-You: [Copies query to Splunk, runs it, pastes results back]
-Claude: "Based on those results, I see 3 high-volume IPs..."
-```
-
-### With MCP Integration (Level 3)
-
+### Without Elastic Integration (Level 2)
 ```
 You: "Search for SSH brute force attempts"
-Claude: [Executes Splunk query via MCP]
-"I found 3 source IPs with high failure rates:
+AI: "Here's an ES|QL query you can run in Kibana Discover:
+FROM logs-system.auth-* | WHERE event.outcome == \"failure\" | STATS c = COUNT(*) BY source.ip | LIMIT 100"
+You: [Copies query to Kibana, runs it, pastes results back]
+```
+
+### With Elastic Integration (Level 3)
+```
+You: "Search for SSH brute force attempts"
+AI: [Executes ES|QL via athf_elastic_esql]
+"Found 3 source IPs with high failure rates over the past 24h:
 - 203.0.113.45 (127 attempts)
 - 198.51.100.22 (89 attempts)
 - 192.0.2.15 (67 attempts)
 
-203.0.113.45 shows sustained activity over 2 hours. Should I pivot
-to see what accounts were targeted?"
+203.0.113.45 also matched 2 open Elastic Security alerts. Should I pivot to
+logs-endpoint.events.process-* on the affected hosts?"
 ```
 
-The difference: **Claude executes queries and analyzes results directly, no copy-paste.**
+---
 
 ## Security Considerations
 
-### Permissions
-
-MCPs run with the credentials you provide. Follow the principle of least privilege:
-
-- **Read-only access** for SIEMs and asset inventory
-- **Create-only access** for ticketing systems
-- **No destructive permissions** (delete, modify critical data)
-
-### Guardrails
-
-Always maintain human oversight:
-
-- **Queries should be bounded** (time range, result limits)
-- **No automatic remediation** without approval
-- **Audit all MCP actions** in logs
-- **Review generated queries** before execution
-
-### Credential Management
-
-- **Never commit credentials** to your ATHF repository
-- **Use environment variables** for API keys
-- **Rotate keys regularly** per your security policy
-- **Use Claude Code's built-in permission system** to approve/deny MCP usage
-
-## What's Next?
-
-**[Start the Splunk MCP walkthrough →](MCP_CATALOG.md)**
-
-## Level 4 Preview
-
-Once you have MCP integrations working, Level 4 (Agentic) becomes possible. Instead of you asking Claude to run hunts, **autonomous agents** can:
-
-- Monitor CTI feeds and generate draft hunts
-- Execute scheduled hunts automatically
-- Enrich findings with threat intel
-- Create tickets for analyst review
-
-Level 3 gives Claude the **tools**. Level 4 gives it **agency**.
-
-## Support
-
-- **MCP Documentation:** <https://modelcontextprotocol.io>
-- **Claude Code MCP Guide:** <https://docs.claude.com/claude-code/mcp>
-- **ATHF Issues:** <https://github.com/Nebulock-Inc/agentic-threat-hunting-framework/issues>
-
-Happy hunting!
+- **API Key Only:** Use dedicated, time-limited Elasticsearch/Serverless API keys; never use username/password Basic Auth.
+- **Least Privilege:** Grant `read` + `view_index_metadata` on hunting data streams (`logs-*`, `.alerts-security.alerts-*`), `monitor` cluster privilege, and scoped Kibana Security privileges.
+- **Guardrails:** Follow [elastic/AGENTS.md](elastic/AGENTS.md) — always apply `@timestamp` bounds, COUNT-FIRST queries, and `LIMIT` caps.

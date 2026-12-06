@@ -197,7 +197,7 @@ The AI reads your hunt files and provides context-aware suggestions, but you exe
 - **AI creates tickets** in your case management system
 - **AI updates hunt files** with results and commits changes
 
-At this stage, you give your AI assistant **tools to interact with your security stack** via MCP (Model Context Protocol) servers. Instead of manually copying queries to Splunk or looking up IOCs in threat intel, Claude does it directly.
+At this stage, you give your AI assistant **tools to interact with your security stack** via MCP (Model Context Protocol) servers. Instead of manually copying queries to Kibana or looking up IOCs in threat intel, Claude executes ES|QL/EQL queries directly.
 
 **Level 3 is about execution. The AI doesn't just suggest queries; it runs them with your tools.**
 
@@ -205,8 +205,8 @@ At this stage, you give your AI assistant **tools to interact with your security
 
 Connect MCP servers or APIs for the tools you already use in your security operations:
 
-- **SIEM search** (Splunk, Elastic, Chronicle)
-- **Endpoint data** (CrowdStrike, SentinelOne, Microsoft Defender)
+- **Elastic SIEM search** (`athf_elastic_esql`, `athf_elastic_eql`, `athf_elastic_alerts`, `athf_elastic_rules`, Elastic Agent Builder MCP)
+- **Endpoint data** (Elastic Defend `logs-endpoint.events.*`, or third-party EDR)
 - **Ticket creation** (Jira, ServiceNow, GitHub Issues)
 - **Threat intel queries** (MISP, VirusTotal, AlienVault OTX)
 
@@ -227,28 +227,28 @@ Your AI Assistant Can:
 
 ```
 You: "Search for SSH brute force attempts"
-Claude: "Here's a Splunk query: index=linux_secure action=failure | stats count by src_ip"
-You: [Copies query to Splunk, runs it, pastes results back]
+Claude: "Here's an ES|QL query: FROM logs-system.auth-* | WHERE event.outcome == \"failure\" | STATS c = COUNT(*) BY source.ip | LIMIT 100"
+You: [Copies query to Kibana, runs it, pastes results back]
 Claude: "I see 3 high-volume IPs..."
 ```
 
-**With Splunk MCP (Level 3)**
+**With Elastic MCP (Level 3)**
 
 ```
 You: "Search for SSH brute force attempts"
-Claude: [Executes Splunk query via MCP]
+Claude: [Executes ES|QL query via athf_elastic_esql]
 "Found 3 source IPs with high failure rates:
 - 203.0.113.45 (127 attempts)
 - 198.51.100.22 (89 attempts)
 - 192.0.2.15 (67 attempts)
 
-Let me check CrowdStrike for detections..."
-[Queries CrowdStrike MCP]
-"203.0.113.45 connected to 3 hosts with Qakbot detections.
-Should I create a Jira ticket for investigation?"
+Let me check Elastic Security alerts for those IPs..."
+[Queries athf_elastic_alerts]
+"203.0.113.45 triggered alerts on 3 hosts.
+Should I create an Elastic Security case (`athf elastic case-create`) for investigation?"
 ```
 
-**The difference:** Claude executes queries, enriches data, and creates tickets - not just suggests them.
+**The difference:** Claude executes queries, enriches data, and creates Elastic Security cases - not just suggests them.
 
 ### CLI Integration at Level 3
 
@@ -258,7 +258,7 @@ At Level 3, AI uses CLI commands directly as part of workflows:
 ```
 You: "Search for SSH brute force and create a hunt"
 
-AI: [Executes Splunk query via MCP]
+AI: [Executes ES|QL query via athf_elastic_esql / athf elastic esql]
     [Gets results: 3 high-volume IPs]
     [Uses: athf hunt new --technique T1110.001 --title "SSH Brute Force Detection"]
     [Documents findings in hunt file]
@@ -266,12 +266,12 @@ AI: [Executes Splunk query via MCP]
     "Created H-0087.md documenting SSH brute force activity. Review?"
 ```
 
-**The difference:** You direct the workflow, AI executes both MCP tools (Splunk) and CLI commands (athf).
+**The difference:** You direct the workflow, AI executes both Elastic MCP tools and CLI commands (athf).
 
 ### Getting Started at Level 3
 
 1. Browse the catalog: See [integrations/MCP_CATALOG.md](../integrations/MCP_CATALOG.md)
-2. Pick your first MCP: Start with Splunk or CrowdStrike
+2. Connect Elastic SIEM: Follow [integrations/quickstart/elastic-api.md](../integrations/quickstart/elastic-api.md) and [integrations/quickstart/elastic-mcp.md](../integrations/quickstart/elastic-mcp.md)
 3. Follow quickstart guide: [integrations/quickstart/](../integrations/quickstart/)
 4. Review example hunts: See [hunts/](../hunts/) directory
 
@@ -384,7 +384,7 @@ Level 4 can be built using various agent frameworks:
 
 The key is that **all agents share the same memory layer** - your LOCK-structured hunts - ensuring consistency and enabling true coordination.
 
-**Success can look like many things at Level 4.** You might have agents that autonomously execute queries using tools like the Splunk MCP server, or agents that orchestrate multi-step workflows across your security stack. At this stage, you're mature enough to make these architectural decisions based on your team's needs and risk tolerance.
+**Success can look like many things at Level 4.** You might have agents that autonomously execute ES|QL/EQL queries using `athf-mcp` or the Elastic Agent Builder MCP server, or agents that orchestrate multi-step workflows across Elastic Security. At this stage, you're mature enough to make these architectural decisions based on your team's needs and risk tolerance.
 
 ---
 

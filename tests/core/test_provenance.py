@@ -495,7 +495,7 @@ class TestBackwardsCompatibility:
 
     def test_registry_from_config_without_provenance_section(self):
         # Every workspace on PyPI today. Must load, and must be restrictive.
-        reg = ProducerRegistry.from_config({"siem": "Splunk"})
+        reg = ProducerRegistry.from_config({"siem": "Elastic Security"})
         assert reg.is_empty()
         assert UNKNOWN_PRODUCER in codes(
             gate_failures("findings", confirmed(), registry=reg)

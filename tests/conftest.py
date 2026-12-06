@@ -111,8 +111,11 @@ Found 1 true positive of credential dumping activity.
 @pytest.fixture
 def sample_config_content():
     """Provide sample config file content for testing."""
-    return """siem: splunk
-edr: crowdstrike
+    return """siem: Elastic Security
+edr: Elastic Defend
+query_language: ES|QL
+secondary_query_language: EQL
+schema: ECS
 hunt_prefix: H
 retention_days: 90
 initialized: 2025-12-02T14:30:00

@@ -316,15 +316,14 @@ class TavilySearchClient:
         Returns:
             SearchResponse with detection method information
         """
-        query = f"{topic} detection rule query sigma"
+        query = f"{topic} elastic security esql eql detection rule sigma"
         if technique:
             query += f" {technique}"
 
-        # Focus on detection and SIEM sources
+        # Focus on Elastic Security and detection engineering sources
         detection_domains = [
-            "github.com",
             "elastic.co",
-            "splunk.com",
+            "github.com",
             "microsoft.com",
             "redcanary.com",
             "sigma-hq.github.io",

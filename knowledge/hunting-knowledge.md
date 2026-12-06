@@ -592,167 +592,170 @@ This section maps techniques to specific log evidence. Use this to translate abs
 | Authentication | Windows Event 4624/4625, auth.log, VPN logs | user, source_ip, logon_type, result | index=auth action=* |
 | Service creation | Windows Event 7045, 4697 | service_name, service_path, user | index=windows EventCode=7045 |
 | Scheduled task creation | Windows Event 4698, schtasks.exe execution | task_name, action_command, trigger | index=windows EventCode=4698 |
-| PowerShell execution | Event 4103, 4104, 4105/4106 | script_block_text, command_line | index=powershell EventCode=4104 |
-| Process injection | Sysmon Event 8, 10 | source_image, target_image, granted_access | index=windows EventCode=10 |
-| WMI activity | Sysmon Event 19/20/21, Windows Event 5857/5858/5859 | wmi_consumer, wmi_filter, command | index=windows EventCode=19 |
-| Driver load | Sysmon Event 6 | image_loaded, signature, signed | index=windows EventCode=6 |
+| PowerShell execution | Event 4103, 4104, 4105/4106 | `powershell.file.script_block_text`, `process.command_line` | `FROM logs-windows.powershell_operational-* \| WHERE event.code == "4104"` |
+| Process injection | Sysmon Event 8, 10 / Elastic Defend | `process.executable`, `process.target.executable`, `winlog.event_data.GrantedAccess` | `FROM logs-windows.sysmon_operational-* \| WHERE event.code IN ("8", "10")` |
+| WMI activity | Sysmon Event 19/20/21, Windows Event 5857-5859 | `winlog.event_data.Consumer`, `winlog.event_data.Filter`, `process.command_line` | `FROM logs-windows.sysmon_operational-* \| WHERE event.code IN ("19", "20", "21")` |
+| Driver load | Sysmon Event 6 / Elastic Defend | `file.path`, `file.code_signature.trusted`, `file.code_signature.subject_name` | `FROM logs-windows.sysmon_operational-* \| WHERE event.code == "6"` |
 
-### SPL Query Optimization Best Practices
+### ES|QL & EQL Query Optimization Best Practices
 
-**Core Principle:** Filter early, let the indexers do the heavy lifting.
+**Core Principle:** Filter early in `WHERE`, project only needed ECS columns with `KEEP`, and bound every query by `@timestamp` and `LIMIT`.
 
-When crafting SPL queries for threat hunting, the placement of your filters dramatically impacts performance. Always apply filters as early as possible in your search—ideally in the base search before any pipe commands. This allows Splunk to push filtering logic down to the indexers, reducing the amount of data that needs to be processed by the search heads.
+When crafting ES|QL queries for threat hunting, placing restrictive filters immediately after `FROM` lets Elasticsearch push predicates down to the Lucene index level (shard-level filtering), dramatically reducing data scanned and memory consumed during `STATS` and `SORT`.
 
-#### The Efficiency Question: One Fat Search vs Multiple Skinny Ones
+#### Early Filtering vs Late Filtering in ES|QL
 
 **Option A: Early Filtering (RECOMMENDED)**
 
-```spl
-index=edr_mac sourcetype=process_execution
-(process_name="osascript" OR process_name="AppleScript")
-(command_line="*duplicate file*" OR command_line="*Cookies.binarycookies*" OR command_line="*NoteStore.sqlite*")
-| stats count by _time, hostname, user, process_name, command_line, parent_process
-| sort -_time
+```esql
+FROM logs-endpoint.events.process-*
+| WHERE @timestamp >= NOW() - 7 days
+  AND host.os.type == "macos"
+  AND process.name IN ("osascript", "AppleScript")
+  AND (
+    process.command_line LIKE "*duplicate file*"
+    OR process.command_line LIKE "*Cookies.binarycookies*"
+    OR process.command_line LIKE "*NoteStore.sqlite*"
+  )
+| STATS event_count = COUNT(*) BY host.name, user.name, process.name, process.command_line, process.parent.name
+| SORT event_count DESC
+| LIMIT 100
 ```
 
 **Why this works:**
 
-- All filters applied in base search (before first pipe)
-- Indexers can filter data at source, reducing network transfer
-- Search heads receive only relevant events
-- CPU cycles focused on meaningful data
-- Efficiency score: 💪 10/10
+- Time range, OS, and exact keyword filters (`IN`, `==`) execute at the shard level before aggregation
+- Targets a specific data stream (`logs-endpoint.events.process-*`) instead of `logs-*`
+- Minimizes data shipped to the coordinating node
+- Enforces an explicit `LIMIT` guardrail
 
-**Option B: Late Filtering (AVOID)**
+**Option B: Unbounded Full-Index Scan (AVOID)**
 
-```spl
-index=edr_mac sourcetype=process_execution
-| search (process_name="osascript" OR process_name="AppleScript")
-| search (command_line="*duplicate file*" OR command_line="*Cookies.binarycookies*" OR command_line="*NoteStore.sqlite*")
-| stats count by _time, hostname, user, process_name, command_line, parent_process
-| sort -_time
+```esql
+FROM logs-*
+| EVAL cmd = TO_LOWER(process.command_line)
+| WHERE cmd LIKE "*duplicate file*"
+| SORT @timestamp DESC
 ```
 
 **Why this fails:**
 
-- Base search pulls all `process_execution` events (potentially millions)
-- Filtering happens post-indexing on search heads
-- Massive unnecessary data transfer from indexers
-- Search heads waste CPU on irrelevant events
-- Like sifting gold through a spaghetti strainer
-- Efficiency score: 😩 3/10
+- Scans every data stream across all time with no `@timestamp` bound
+- Forces `EVAL` string transformation before filtering out non-process events
+- No `LIMIT` stage risks high memory usage and slow queries
 
-#### SPL Query Optimization Rules
+#### ES|QL & EQL Query Optimization Rules
 
-**Rule 1: Base Search Should Be Specific**
+**Rule 1: Target Specific Data Streams**
 
-- Good: `index=windows sourcetype=sysmon EventCode=1 process_name="powershell.exe"`
-- Bad: `index=windows | search EventCode=1 | search process_name="powershell.exe"`
+- Good: `FROM logs-endpoint.events.process-*, logs-windows.sysmon_operational-*`
+- Bad: `FROM logs-*` without `event.category` or `data_stream.dataset` filters
 
-**Rule 2: Combine Related Filters with Boolean Logic**
+**Rule 2: Filter on Exact Keyword Fields Before Wildcards/Regex**
 
-- Good: `(field1="value1" OR field1="value2") (field2="*pattern*")`
-- Bad: Multiple sequential `| search` commands
+- Good: `| WHERE @timestamp >= NOW() - 7 days AND event.category == "process" AND process.name == "powershell.exe" AND process.command_line LIKE "*-enc*"`
+- Bad: `| WHERE process.command_line RLIKE ".*powershell.*-enc.*"` without `process.name`
 
-**Rule 3: Time Range Filters Are Free**
+**Rule 3: Always Bound Time (`@timestamp`) and Results (`LIMIT`)**
 
-- Always specify appropriate time ranges (earliest/latest)
-- Indexers handle time filtering natively without performance cost
-- Example: `index=windows earliest=-24h latest=now`
+- Always include `WHERE @timestamp >= NOW() - 7 days` (or pass `--from now-7d --to now` to `athf elastic esql`)
+- Always end with `| LIMIT 100` (or appropriate cap after COUNT-FIRST check)
 
-**Rule 4: Use NOT Carefully**
+**Rule 4: Project Only Required Fields with `KEEP` on Raw Event Queries**
 
-- NOT filters still require indexers to evaluate, but better in base search
-- Example: `index=windows NOT user="SYSTEM"` (in base search, not `| search NOT`)
+- Good: `| KEEP @timestamp, host.name, user.name, process.name, process.command_line, process.parent.name`
+- Avoid returning hundreds of raw ECS columns when triaging events
 
-**Rule 5: Stats and Aggregations After Filtering**
+**Rule 5: Use EQL for Stateful Multi-Event Sequences**
 
-- Always filter first, then aggregate
-- Good: `index=... filters... | stats count by field`
-- Bad: `index=... | stats count by field | search count>10` (aggregate then filter)
+- Use **ES|QL** for counts, aggregations, rare-value hunting, and `LOOKUP JOIN` enrichment
+- Use **EQL** (`athf elastic eql`) when order and time-window correlation between events matters:
+
+```eql
+sequence by host.id with maxspan=5m
+  [process where event.type == "start" and process.name == "osascript"]
+  [file where file.path like ("*/Cookies.binarycookies", "*/NoteStore.sqlite*")]
+```
 
 #### Common Anti-Patterns to Avoid
 
-**Anti-Pattern 1: The Kitchen Sink Search**
+**Anti-Pattern 1: Wildcard Everything Without Time Bounds**
 
-```spl
-index=* sourcetype=*
-| search index=windows
-| search EventCode=4688
+```esql
+FROM *
+| WHERE process.command_line LIKE "*whoami*"
 ```
 
-Problem: Searches all indexes then filters (massive waste)
+Problem: Queries non-log/system indices across all retention without time constraints.
 
-**Anti-Pattern 2: Sequential Search Commands**
+**Anti-Pattern 2: `EVAL` Before `WHERE`**
 
-```spl
-index=windows EventCode=4688
-| search process_name="cmd.exe"
-| search command_line="*whoami*"
-| search user!="SYSTEM"
+```esql
+FROM logs-endpoint.events.process-*
+| EVAL lower_cmd = TO_LOWER(process.command_line)
+| WHERE host.os.type == "windows" AND lower_cmd LIKE "*mimikatz*"
 ```
 
-Problem: Each `| search` is a post-processing step (combine into base search)
+Problem: Evaluates `TO_LOWER()` on non-Windows events before filtering `host.os.type` and `@timestamp`.
 
-**Anti-Pattern 3: Stats Then Filter**
+**Anti-Pattern 3: Pulling Raw Events Before Counting**
 
-```spl
-index=windows EventCode=4625
-| stats count by src_ip
-| search count>20
+```esql
+FROM logs-windows.security-*
+| WHERE @timestamp >= NOW() - 7 days AND event.code == "4625"
+| LIMIT 10000
 ```
 
-Problem: Aggregates all failed auths, then filters by count (wasteful)
-Better: Use `where` after stats or filter before stats if possible
+Problem: Pulls thousands of raw events before scoping. Always run COUNT-FIRST (`| STATS total = COUNT(*) BY source.ip | WHERE total > 20 | SORT total DESC | LIMIT 50`) first.
 
 #### Hunt Performance Guidelines
 
-**For Large Environments (>1TB/day):**
+**For Large Deployments (>1TB/day):**
 
-- Every filter in base search saves minutes of search time
-- Avoid wildcards at start of strings when possible (`*value` slower than `value*`)
-- Use tstats for pre-aggregated data when available
+- Always scope to specific data streams (`logs-endpoint.events.*`, `logs-windows.security-*`)
+- Prefer exact match (`==`, `IN`) and prefix `LIKE "val*"` over leading-wildcard `LIKE "*val*"`
+- Use `--async-query` (`POST /_query/async`) for multi-week historical aggregations
 
 **For Complex Hunts:**
 
-- Break into multiple targeted searches rather than one massive search
-- Example: Hunt for 5 different TTPs separately, not one search with OR for all
-
-**For Iterative Hunting:**
-
-- Start with broad base search to understand data volume
-- Progressively add filters to base search (not as `| search` commands)
-- Monitor search job inspector to verify indexer vs search head CPU usage
+- Start with a 24-hour COUNT-FIRST ES|QL query, verify ECS field population via `athf elastic fields`, then expand to 7–30 days
+- Use `STATS` / `BUCKET(@timestamp, 1 hour)` to spot spikes before pulling raw rows
 
 #### Verification: Is Your Query Efficient?
 
-Check Splunk's Job Inspector after running search:
+Check `took_ms` and `is_partial` in the `athf elastic esql` JSON response (or run with `profile: true`):
 
-- **Good:** High % of time in "indexers"
-- **Bad:** High % of time in "search head" with simple filters
-- **Goal:** Indexers filter 95%+ of events, search heads only process relevant data
+- **Good:** Fast execution (<2s on 24h), `is_partial: false`, tight data stream target
+- **Bad:** High latency, `is_partial: true` shard failures, or unbounded `FROM logs-*`
 
 **Example Application to Hunt:**
 
-When hunting for suspicious osascript usage (macOS):
+When hunting for suspicious `osascript` usage (macOS):
 
-```spl
-# Efficient Hunt Query
-index=edr_mac sourcetype=process_execution
-process_name IN ("osascript", "AppleScript")
-(command_line="*duplicate file*" OR command_line="*Cookies.binarycookies*" OR command_line="*NoteStore.sqlite*")
-earliest=-7d latest=now
-| stats count, values(command_line) as commands by hostname, user, parent_process
-| where count>5
-| sort -count
+```esql
+FROM logs-endpoint.events.process-*
+| WHERE @timestamp >= NOW() - 7 days
+  AND host.os.type == "macos"
+  AND process.name IN ("osascript", "AppleScript")
+  AND (
+    process.command_line LIKE "*duplicate file*"
+    OR process.command_line LIKE "*Cookies.binarycookies*"
+    OR process.command_line LIKE "*NoteStore.sqlite*"
+  )
+| STATS
+    exec_count = COUNT(*),
+    sample_commands = VALUES(process.command_line)
+  BY host.name, user.name, process.parent.name
+| WHERE exec_count > 5
+| SORT exec_count DESC
+| LIMIT 100
 ```
 
 This query:
 
-- Filters at indexer level (process_name, command_line patterns, time)
-- Minimizes data transfer to search heads
-- Aggregates only relevant events
-- Applies post-aggregation filter with `where` (appropriate use case)
+- Targets the macOS endpoint process data stream with shard-level time and keyword filters
+- Aggregates with `STATS` before applying post-aggregation threshold filtering (`WHERE exec_count > 5`)
+- Caps output cleanly with `LIMIT 100`
 
 ### Common Detection Blind Spots by Domain
 

@@ -8,7 +8,7 @@ hunt_type: hypothesis  # one of: hypothesis | baseline | model-assisted
 platform: [Windows/Linux/macOS/Cloud]
 tactics: [persistence, credential-access, etc.]
 techniques: [T1003.001, T1005, etc.]
-data_sources: [SIEM, EDR, etc.]
+data_sources: [Elastic Security, Elastic Defend, logs-endpoint.events.*]
 related_hunts: []
 findings_count: 0
 findings: []  # confirmed | suspected — each entry: subject, verdict, evidence, confirmation
@@ -89,27 +89,29 @@ tags: []
 
 ### Data Source Information
 
-- **Index/Data Source:** [SIEM index or data source]
+- **Data Stream / Index:** [e.g., `logs-endpoint.events.*`, `logs-windows.security-*`, `.alerts-security.alerts-*`]
 - **Time Range:** [Date range for hunt]
 - **Events Analyzed:** [Approximate count]
-- **Data Quality:** [Assessment of data completeness]
+- **Data Quality:** [Assessment of ECS field population and data completeness]
 
 ### Hunting Queries
 
-#### Initial Query
+#### Initial Query (ES|QL)
 
-```
-[Your initial query]
+```esql
+FROM logs-*
+| WHERE @timestamp >= NOW() - 7 days
+| LIMIT 100
 ```
 
 **Query Notes:**
 - [What did this query return?]
 - [What worked? What didn't?]
 
-#### Refined Query
+#### Refined Query (ES|QL or EQL)
 
-```
-[Your refined query after iterations]
+```esql
+[Your refined ES|QL or EQL query after iterations]
 ```
 
 **Refinement Rationale:**
@@ -168,10 +170,10 @@ Only `confirmed` and `suspected` belong here.
 
 [Can this hunt become an automated detection rule?]
 
-**Proposed Detection:**
+**Proposed Detection (ES|QL or EQL Rule):**
 
-```
-[Detection rule if applicable]
+```esql
+[Elastic Security ES|QL or EQL detection rule query if applicable]
 ```
 
 **⚠️ Next Step: Validate with GATES**

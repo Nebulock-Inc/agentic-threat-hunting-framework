@@ -363,8 +363,9 @@ def _get_relevant_domain_files(tactic: Optional[str] = None) -> List[Path]:
     """Get relevant domain knowledge files based on tactic."""
     domain_files = []
 
-    # Always include core hunting knowledge
+    # Always include core hunting knowledge and ECS schema reference
     domain_files.append(Path("knowledge/hunting-knowledge.md"))
+    domain_files.append(Path("knowledge/ECS_SCHEMA_REFERENCE.md"))
 
     # Add tactic-specific domain files
     if tactic:

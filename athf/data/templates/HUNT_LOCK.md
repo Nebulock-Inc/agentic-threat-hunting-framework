@@ -8,7 +8,7 @@ hunt_type: hypothesis  # Options: hypothesis | baseline | model-assisted — cou
 platform: [Windows, macOS, Linux, Cloud, Network]  # Array - can include multiple platforms
 tactics: [initial-access, persistence, privilege-escalation, defense-evasion, credential-access, discovery, lateral-movement, collection, command-and-control, exfiltration, impact]
 techniques: [T1003.001, T1059.001]  # MITRE ATT&CK technique IDs
-data_sources: [Splunk, Elasticsearch, Sentinel]  # SIEM/log platforms used (add more entries as needed; keep each as a concrete platform name)
+data_sources: [Elastic Security, Elastic Defend, logs-endpoint.events.*]  # Elastic data streams and security sources used
 related_hunts: []  # Hunt IDs that relate to this hunt (e.g., [H-0001, H-0005])
 findings_count: 0  # Total findings discovered (optional - can update post-execution)
 findings: []  # Verdict-tagged findings: confirmed | suspected. Each entry: subject, verdict, evidence, confirmation
@@ -66,7 +66,7 @@ Define your hunt scope using the ABLE framework:
 | **Actor** | `APT29 (Cozy Bear)` |
 | **Behavior** | `Credential dumping via mimikatz.exe (T1003)` |
 | **Location** | `Corporate Windows Servers` |
-| **Evidence** | **Source:** Sysmon Event ID 1 (Process Creation)<br>**Key Fields:** process_name, command_line, parent_process, user, hash<br>**Example:** Execution of mimikatz.exe with "privilege::debug sekurlsa::logonpasswords"<br><br>**Source:** Windows Security Events 4624/4625<br>**Key Fields:** user, source_ip, event_id, timestamp<br>**Example:** Successful logon followed by high-privilege process launches |
+| **Evidence** | **Source:** Elastic Defend / Sysmon (`logs-endpoint.events.process-*`, `logs-windows.sysmon_operational-*`)<br>**Key ECS Fields:** `process.name`, `process.command_line`, `process.parent.name`, `user.name`, `process.hash.sha256`<br>**Example:** Execution of mimikatz.exe with "privilege::debug sekurlsa::logonpasswords"<br><br>**Source:** Windows Security Events (`logs-windows.security-*`, event.code 4624/4625)<br>**Key ECS Fields:** `user.name`, `source.ip`, `event.code`, `@timestamp`<br>**Example:** Successful logon followed by high-privilege process launches |
 
 ### Threat Intel & Research
 
@@ -122,17 +122,19 @@ Define your hunt scope using the ABLE framework:
 
 ### Data Source Information
 
-- **Index/Data Source:** [e.g., index=windows, Sysmon logs, CloudTrail]
+- **Data Stream / Index:** [e.g., `logs-endpoint.events.*`, `logs-windows.security-*`, `logs-aws.cloudtrail-*`]
 - **Time Range:** [Start datetime] to [End datetime]
 - **Events Analyzed:** [Number or "TBD"]
-- **Data Quality:** [Good|Fair|Poor - note any telemetry gaps]
+- **Data Quality:** [Good|Fair|Poor - note any ECS field or telemetry gaps]
 
 ### Hunting Queries
 
-#### Initial Query
+#### Initial Query (ES|QL)
 
-```[language: spl, kql, sigma, etc.]
-[Your initial hunt query]
+```esql
+FROM logs-*
+| WHERE @timestamp >= NOW() - 7 days
+| LIMIT 100
 ```
 
 **Query Notes:**
@@ -141,10 +143,10 @@ Define your hunt scope using the ABLE framework:
 - False positives encountered?
 - Gaps identified?
 
-#### Refined Query
+#### Refined Query (ES|QL or EQL)
 
-```[language]
-[Refined query after initial analysis]
+```esql
+[Refined ES|QL or EQL query after initial analysis]
 ```
 
 **Refinement Rationale:**
@@ -187,8 +189,8 @@ Findings are things you're reporting as malicious. Two verdicts belong here — 
 
 | **Verdict** | **Subject** | **Ticket** | **Evidence** | **Independent Confirmation** |
 |-------------|-------------|-----------|--------------|------------------------------|
-| `confirmed` | `web-prod-04` / `svc_deploy` | INC-4471 | OCSF `process_activity` — `python3` spawned by `sh` writing to `/tmp/.cache/kworker`, then outbound TLS to 185.243.x.x on :443 (T1053.003 cron persistence) | Host triage pulled `/var/spool/cron/crontabs/svc_deploy` with the matching `@reboot` entry and the dropper binary still on disk |
-| `suspected` | `fin-laptop-11` / `jhalloran` | INC-4472 | OCSF `authentication` — 14 failed then 1 successful Okta auth from a new ASN inside 90 seconds (T1110.003) | None — no endpoint agent on this host, so nothing outside the IdP logs to corroborate |
+| `confirmed` | `web-prod-04` / `svc_deploy` | INC-4471 | ECS `event.category: "process"` (`logs-endpoint.events.process-*`) — `python3` spawned by `sh` writing to `/tmp/.cache/kworker`, then outbound TLS to 185.243.x.x on :443 (T1053.003 cron persistence) | Host triage pulled `/var/spool/cron/crontabs/svc_deploy` with the matching `@reboot` entry and the dropper binary still on disk |
+| `suspected` | `fin-laptop-11` / `jhalloran` | INC-4472 | ECS `event.category: "authentication"` (`logs-okta.system-*`) — 14 failed then 1 successful Okta auth from a new ASN inside 90 seconds (T1110.003) | None — no endpoint agent on this host, so nothing outside the IdP logs to corroborate |
 
 ### Ruled Out
 
@@ -220,10 +222,10 @@ Results that closed the question. These are output, not the absence of output �
 - What thresholds or conditions would trigger alerts?
 - Tuning considerations to reduce false positives?
 
-**Proposed Detection:**
+**Proposed Detection (ES|QL or EQL Rule):**
 
-```[language]
-[Draft detection rule if applicable]
+```esql
+[Draft Elastic Security ES|QL or EQL detection rule if applicable]
 ```
 
 ### Lessons Learned

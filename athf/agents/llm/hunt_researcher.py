@@ -3,7 +3,7 @@
 Implements a structured 5-skill research methodology:
 1. System Research - How does the technology/process normally work?
 2. Adversary Tradecraft - How do adversaries abuse it? (web search)
-3. Telemetry Mapping - What OCSF fields and data sources capture this?
+3. Telemetry Mapping - What Elastic Common Schema (ECS) fields and Elastic data streams capture this?
 4. Related Work - What past hunts/investigations are relevant?
 5. Synthesis - Key findings, gaps, recommended focus areas
 """
@@ -76,13 +76,13 @@ class HuntResearcherAgent(LLMAgent[ResearchInput, ResearchOutput]):
     Implements a structured 5-skill research methodology:
     1. System Research - How does the technology/process normally work?
     2. Adversary Tradecraft - How do adversaries abuse it? (web search)
-    3. Telemetry Mapping - What OCSF fields and data sources capture this?
+    3. Telemetry Mapping - What Elastic Common Schema (ECS) fields and Elastic data streams capture this?
     4. Related Work - What past hunts/investigations are relevant?
     5. Research Synthesis - Key findings, gaps, recommended focus areas
 
     Features:
     - Web search via Tavily API for external threat intel
-    - OCSF schema awareness for telemetry mapping
+    - Elastic Common Schema (ECS) awareness for telemetry mapping
     - Past hunt correlation via similarity search
     - Cost tracking across all operations
     - Fallback to limited research when APIs unavailable
@@ -440,7 +440,7 @@ class HuntResearcherAgent(LLMAgent[ResearchInput, ResearchOutput]):
         topic: str,
         technique: Optional[str],
     ) -> ResearchSkillOutput:
-        """Skill 3: Map to OCSF fields and available data sources.
+        """Skill 3: Map to Elastic Common Schema (ECS) fields and Elastic data streams.
 
         Args:
             topic: Research topic
@@ -452,14 +452,14 @@ class HuntResearcherAgent(LLMAgent[ResearchInput, ResearchOutput]):
         start_time = time.time()
         sources: List[Dict[str, str]] = []
 
-        # Load OCSF schema reference
-        ocsf_schema = self._load_ocsf_schema()
+        # Load Elastic Common Schema (ECS) reference
+        ecs_schema = self._load_ecs_schema()
         environment_data = self._load_environment()
 
         # Generate telemetry mapping using LLM
         if self.llm_enabled:
             summary, key_findings = self._llm_map_telemetry(
-                topic, technique, ocsf_schema, environment_data,
+                topic, technique, ecs_schema, environment_data,
             )
         else:
             summary = (
@@ -467,19 +467,19 @@ class HuntResearcherAgent(LLMAgent[ResearchInput, ResearchOutput]):
                 " detailed analysis".format(topic)
             )
             key_findings = [
-                "Common fields: process.name, process.command_line,"
-                " actor.user.name",
-                "Check OCSF_SCHEMA_REFERENCE.md for field population"
-                " rates",
+                "Common ECS fields: process.name, process.command_line,"
+                " user.name, host.name, event.category",
+                "Check ECS_SCHEMA_REFERENCE.md and Elastic data streams"
+                " (logs-endpoint.events.*, logs-windows.*)",
             ]
 
         # Add schema reference as source
         sources.append({
-            "title": "OCSF Schema Reference",
-            "url": "knowledge/OCSF_SCHEMA_REFERENCE.md",
+            "title": "Elastic Common Schema (ECS) Reference",
+            "url": "knowledge/ECS_SCHEMA_REFERENCE.md",
             "snippet": (
-                "Internal schema documentation with field population"
-                " rates"
+                "Elastic Common Schema (ECS) field reference and Elastic"
+                " data stream mappings for ES|QL and EQL hunting"
             ),
         })
 
@@ -723,35 +723,34 @@ class HuntResearcherAgent(LLMAgent[ResearchInput, ResearchOutput]):
         self,
         topic: str,
         technique: Optional[str],
-        ocsf_schema: str,
+        ecs_schema: str,
         environment_data: str,
     ) -> Tuple[str, List[str]]:
-        """Use LLM to map topic to OCSF telemetry fields."""
+        """Use LLM to map topic to Elastic Common Schema (ECS) telemetry fields."""
         try:
             technique_str = (
                 " ({})".format(technique) if technique else ""
             )
 
             prompt = (
-                "You are a detection engineer mapping attack"
-                " behaviors to telemetry.\n\n"
+                "You are an Elastic Security detection engineer mapping attack"
+                " behaviors to Elastic Common Schema (ECS) telemetry.\n\n"
                 "Topic: {topic}{technique_str}\n\n"
-                "OCSF Schema Reference (partial):\n"
-                "{ocsf_schema}\n\n"
+                "ECS Schema Reference (partial):\n"
+                "{ecs_schema}\n\n"
                 "Environment:\n{environment_data}\n\n"
                 "Based on this context, provide:\n"
-                "1. A concise summary of what telemetry would"
-                " capture this behavior\n"
-                "2. 4-6 specific OCSF fields that are relevant,"
-                " with population rates if known\n\n"
+                "1. A concise summary of which Elastic data streams and ECS"
+                " event categories capture this behavior\n"
+                "2. 4-6 specific ECS fields relevant for ES|QL / EQL queries\n\n"
                 "Return JSON format:\n"
                 '{{\n  "summary": "string",\n'
-                '  "key_findings": ["field1 (X% populated):'
+                '  "key_findings": ["field1 (data stream):'
                 ' description", "field2: description"]\n}}'
             ).format(
                 topic=topic,
                 technique_str=technique_str,
-                ocsf_schema=ocsf_schema[:3000],
+                ecs_schema=ecs_schema[:3000],
                 environment_data=environment_data[:1000],
             )
 
@@ -830,17 +829,17 @@ class HuntResearcherAgent(LLMAgent[ResearchInput, ResearchOutput]):
                 ["Error during LLM analysis"],
             )
 
-    def _load_ocsf_schema(self) -> str:
-        """Load OCSF schema reference content."""
+    def _load_ecs_schema(self) -> str:
+        """Load Elastic Common Schema (ECS) reference content."""
         schema_path = (
-            Path.cwd() / "knowledge" / "OCSF_SCHEMA_REFERENCE.md"
+            Path.cwd() / "knowledge" / "ECS_SCHEMA_REFERENCE.md"
         )
         if schema_path.exists():
             # Explicit UTF-8: these knowledge files are UTF-8 on disk, and
             # Windows would otherwise default to cp1252 and raise on any byte
             # outside that codec, sinking the whole research run.
             return schema_path.read_text(encoding="utf-8")[:5000]  # Limit size
-        return "OCSF schema reference not found"
+        return "ECS schema reference not found"
 
     def _load_environment(self) -> str:
         """Load environment.md content."""

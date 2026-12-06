@@ -165,7 +165,7 @@ def new(
 
         # Data sources
         console.print("\n4. Data Sources (comma-separated, optional):")
-        console.print("   Examples: [cyan]Splunk, EDR, CloudTrail[/cyan]")
+        console.print("   Examples: [cyan]Elastic Security, logs-endpoint.events.*, logs-aws.cloudtrail-*[/cyan]")
         ds_input = Prompt.ask("   Data Sources", default="")
         inv_data_sources = [ds.strip() for ds in ds_input.split(",")] if ds_input else []
 
@@ -288,9 +288,9 @@ def _render_investigation_template(
 
 ### Data Sources
 
-- **Index/Data Source:** {', '.join(data_sources) if data_sources else '[Specify data sources]'}
+- **Data Stream / Index:** {', '.join(data_sources) if data_sources else '[e.g., logs-endpoint.events.*, logs-windows.*]'}
 - **Time Range:** [Start datetime] to [End datetime]
-- **Key Fields:** [process.name, user, source_ip, etc.]
+- **Key ECS Fields:** [process.name, process.command_line, user.name, source.ip, host.name]
 
 ### Expected vs Observed
 
@@ -306,10 +306,12 @@ def _render_investigation_template(
 
 ## CHECK: Investigation Queries & Analysis
 
-### Initial Query
+### Initial Query (ES|QL)
 
-```[language: sql, kql, spl, etc.]
-[Your initial investigation query]
+```esql
+FROM logs-*
+| WHERE @timestamp >= NOW() - 7 days
+| LIMIT 100
 ```
 
 **Query Results:**
@@ -318,10 +320,10 @@ def _render_investigation_template(
 - **Time to Execute:** [X.X seconds]
 - **Initial Findings:** [Brief summary of what was found]
 
-### Refined Analysis
+### Refined Analysis (ES|QL / EQL)
 
-```[language]
-[Follow-up queries or refined analysis]
+```esql
+[Follow-up ES|QL or EQL queries]
 ```
 
 **Additional Findings:**

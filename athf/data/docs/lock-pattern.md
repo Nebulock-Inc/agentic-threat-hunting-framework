@@ -6,7 +6,7 @@ ATHF formalizes that loop with the **LOCK Pattern**, a lightweight structure tha
 
 **Why LOCK?** It's small enough to use and strict enough for agents to interpret.
 
-![The LOCK Pattern](../../../assets/athf_lock.png)
+![The LOCK Pattern](../assets/athf_lock.png)
 
 ## The Four Phases
 
@@ -42,10 +42,15 @@ Form a hypothesis about what the adversary might be doing.
 
 Test the hypothesis using bounded queries or scripts.
 
-**Example (Splunk):**
+**Example (Elastic ES|QL):**
 
-```spl
-index=winlogs EventCode=4688 CommandLine="*rundll32*" NOT Signed="TRUE"
+```esql
+FROM logs-endpoint.events.process-*, logs-windows.sysmon_operational-*
+| WHERE @timestamp >= NOW() - 7 days
+  AND process.command_line LIKE "*rundll32*"
+  AND process.code_signature.trusted == false
+| KEEP @timestamp, host.name, user.name, process.name, process.command_line, process.parent.name
+| LIMIT 100
 ```
 
 **What to include:**
@@ -64,27 +69,11 @@ Record findings and lessons learned.
 
 **What to include:**
 
-- A verdict for every result (see below)
+- Results (found/not found)
+- True positives and false positives
 - Lessons learned
 - Next steps or follow-up actions
 - Links to related hunts
-
-**Verdicts:** "found / not found" throws away the interesting middle. ATHF records one of five verdicts per result:
-
-| Verdict | Meaning | Where it goes |
-|---------|---------|---------------|
-| `confirmed` | Malicious activity established — telemetry **plus** independent confirmation | `findings` |
-| `suspected` | Telemetry evidence only, nothing independent | `findings` |
-| `attempted_not_vulnerable` | The behavior happened; the named control held | `ruled_out` |
-| `benign` | Explained as legitimate activity | `ruled_out` |
-| `inconclusive` | Not enough telemetry to decide | `ruled_out` |
-
-Two rules carry the weight:
-
-1. **Telemetry alone never reaches `confirmed`.** A query showing the behavior is what surfaced it, not proof of what happened. Getting to `confirmed` takes something outside the log corpus — a controlled reproduction in an attack range, host-level forensic artifacts, or a configuration review. Otherwise the verdict is `suspected`, and that's a complete answer.
-2. **`attempted_not_vulnerable` and `benign` belong in `ruled_out`, never `findings`.** A hunt that proves three controls held has produced real output. The old TP/FP vocabulary erased that distinction by filing "we watched an attack get blocked" under the same label as "nothing was there."
-
-Full field reference: [FORMAT_GUIDELINES.md](../hunts/FORMAT_GUIDELINES.md) → The Verdict Ladder.
 
 ## Example Hunt Using LOCK
 
@@ -101,20 +90,21 @@ Adversaries may execute PowerShell commands remotely or invoke WMI for lateral m
 Suspicious behavior includes PowerShell or wmiprvse.exe processes initiated by non-admin accounts or targeting multiple remote systems in a short time window.
 
 **Check**
-index=sysmon OR index=edr
-(EventCode=1 OR EventCode=10)
-| search (Image="*powershell.exe" OR Image="*wmiprvse.exe")
-| stats count dc(DestinationHostname) as unique_targets by User, Computer, CommandLine
-| where unique_targets > 3
-| sort - unique_targets
+FROM logs-windows.sysmon_operational-*, logs-endpoint.events.process-*
+| WHERE @timestamp >= NOW() - 7 days
+  AND process.name IN ("powershell.exe", "wmiprvse.exe")
+| STATS event_count = COUNT(*), unique_targets = COUNT_DISTINCT(destination.address) BY user.name, host.name, process.command_line
+| WHERE unique_targets > 3
+| SORT unique_targets DESC
+| LIMIT 100
 
 **Keep**
 Detected two accounts showing lateral movement patterns:
 - `svc_backup` executed PowerShell sessions on five hosts in under ten minutes
 - `itadmin-temp` invoked wmiprvse.exe from a workstation instead of a jump server
 
-`svc_backup` → `benign` (ruled_out): legitimate Veeam backup automation, matched the nightly change window.
-`itadmin-temp` → `suspected` (findings): PowerShell remoting from a workstation instead of the jump server. Telemetry only — no host triage yet, so not `confirmed`. Account disabled pending review.
+Confirmed `svc_backup` activity as legitimate backup automation.
+Marked `itadmin-temp` as suspicious; account disabled pending review.
 
 Next iteration: expand to include remote registry and PSExec telemetry for broader coverage.
 ```
@@ -123,7 +113,7 @@ Next iteration: expand to include remote registry and PSExec telemetry for broad
 - [H-0001: macOS Information Stealer Detection](../hunts/production/2026/Q1/H-0001.md) - Complete hunt with YAML frontmatter, detailed LOCK sections, query evolution, and results
 - [H-0002: Linux Crontab Persistence Detection](../hunts/production/2026/Q1/H-0002.md) - Multi-query approach with behavioral analysis
 - [H-0003: AWS Lambda Persistence Detection](../hunts/production/2026/Q1/H-0003.md) - Cloud hunting with CloudTrail correlation
-- [Hunt Showcase](../../../SHOWCASE.md) - Side-by-side comparison of all three hunts
+- [Hunt Showcase](../SHOWCASE.md) - Side-by-side comparison of all three hunts
 
 ## Best Practices
 
@@ -143,12 +133,11 @@ Next iteration: expand to include remote registry and PSExec telemetry for broad
 
 - Always include time bounds in queries
 - Limit result sets to avoid expensive operations
-- Document the query language (Splunk, KQL, SQL, etc.)
+- Document the query language (ES|QL or EQL) and target Elastic data streams
 
 **For Keep:**
 
-- Assign a verdict to every result, and don't reach for `confirmed` without confirmation outside the logs
-- Record what your controls stopped — `attempted_not_vulnerable` is a finding-grade result
+- Be honest about false positives
 - Document what worked and what didn't
 - Include next steps for iteration
 - Link to related hunts
@@ -160,6 +149,84 @@ Next iteration: expand to include remote registry and PSExec telemetry for broad
 **With LOCK:** Every hunt becomes part of the memory layer.
 
 By capturing every hunt in this format, ATHF makes it possible for AI assistants to recall prior work, generate new hypotheses, and suggest refined queries based on past results.
+
+## Beyond LOCK: From Hunt to Detection
+
+After completing the KEEP phase, validated findings can be promoted to production detections using the GATES method and ADEF framework.
+
+### The Complete Workflow
+
+```
+ATHF Workspace                    ADEF Workspace
+──────────────                    ──────────────
+LOCK Pattern
+  Learn
+    ↓
+  Observe
+    ↓
+  Check
+    ↓
+  Keep ──────────────────────┐
+                             │
+GATES Validation             │
+  /gates --hunt H-XXXX       │
+    ↓                        │
+  H-XXXX_GATES.yaml ─────────┴──→ ADEF FORGE
+                                  (Detection Engineering)
+                                      ↓
+                                  Production Rule
+```
+
+**Step 1: Complete LOCK phases**
+Document your hunt through Learn → Observe → Check → Keep
+
+**Step 2: Validate with GATES** — assistant input, not a shell command:
+
+```text
+/gates --hunt H-XXXX
+```
+
+→ writes one file per hunt, holding every candidate that hunt produced. The extension
+depends on the hunt-level verdict: `H-XXXX_GATES.yaml` when something is deployable
+(PROMOTE / CONDITIONAL / TIME_BOX), `H-XXXX_GATES.md` when nothing is (HOLD, DROP,
+RECURRING_HUNT) — so look for the `.md` if the `.yaml` isn't there.
+
+GATES evaluates your findings using 5 BASE criteria:
+- **G**eneralizable - Is this repeatable?
+- **A**dditive - Does it fill a coverage gap?
+- **T**unable - Can we distinguish attack from normal?
+- **E**xposure-tested - Did we cover evasions?
+- **S**ustainable - Can we maintain this?
+
+Each scores PASS (1.0), PARTIAL (0.5) or FAIL (0.0) — summed to 0.0–5.0.
+
+**Verdict types:**
+- ✅ **PROMOTE** (4.0-5.0) - Ready for production
+- ⚠️ **CONDITIONAL** (3.0-3.9) - Deploy after prerequisites
+- ❌ **HOLD** (0.0-2.9) - Preserve for future
+- ⏱️ **TIME_BOX** - IOC-based, 90-day refresh
+- 🔄 **RECURRING_HUNT** - Quarterly execution
+- 🚫 **DROP** - Not worth detecting
+
+A **gate FAIL overrides the band**, and when two gates fail the first match in this
+order wins: A→DROP, G→TIME_BOX, E→HOLD, S→RECURRING_HUNT, T→CONDITIONAL. The bands
+apply only when no gate FAILed — see `.claude/skills/gates/SKILL.md` Step 4 for the
+authoritative rule.
+
+**Step 3: Engineer with ADEF (if PROMOTE/CONDITIONAL)**
+```bash
+adef hunt-promote --gates ~/athf-workspace/hunt-promotion-analysis/H-XXXX_GATES.yaml
+# --dry-run first to preview; no `cd` needed — ADEF resolves its workspace from
+# ADEF_WORKSPACE (default ~/work/adef-workspace/)
+```
+
+Deployable candidates each get a `D-XXXX`, a catalog record and a journal at the Find
+stage; archival ones are reported as skipped. Confirm your ADEF has this import mode
+with `adef hunt-promote --help`.
+
+**ADEF Repository:** https://github.com/Nebulock-Inc/agentic-detection-engineering-framework
+
+**Read more about GATES:** [.claude/skills/gates/README.md](../.claude/skills/gates/README.md)
 
 ## Templates
 

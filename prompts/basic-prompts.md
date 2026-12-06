@@ -79,24 +79,24 @@ You are a threat hunting query expert. Help me write a safe, bounded query to te
 HYPOTHESIS:
 [Your hypothesis here]
 
-PLATFORM: [Splunk / KQL (Sentinel/Defender) / Elastic]
+PLATFORM: Elastic Security (ES|QL primary / EQL for sequence correlation)
 
 DATA AVAILABLE:
-- Index/Table: [name]
-- Sourcetype/DataSource: [name]
-- Key fields: [list]
+- Data Stream / Index: [e.g., logs-endpoint.events.process-*, logs-windows.security-*]
+- ECS Category: [e.g., process, file, network, authentication]
+- Key ECS fields: [e.g., host.name, user.name, process.name, process.command_line]
 
 CONSTRAINTS:
-1. Time range: earliest=-24h latest=now (adjust as needed)
-2. Result cap: head 1000 (or | take 1000 for KQL)
-3. Use tstats (Splunk) or summarize (KQL) when possible for performance
+1. Time range: @timestamp >= NOW() - 24 hours (adjust as needed)
+2. Result cap: | LIMIT 100 (or size=100 for EQL)
+3. Filter early in WHERE on exact keyword fields before STATS or LIKE/RLIKE
 4. Include metadata comments with hunt ID and ATT&CK technique
-5. Return only essential fields
-6. Add eval/extend to tag results with hunt_id and attack_technique
+5. Return only essential ECS fields via KEEP or STATS
+6. Tag results with EVAL hunt_id = "H-####", attack_technique = "T####" (ES|QL)
 
 OUTPUT FORMAT:
 Provide:
-1. The complete query
+1. The complete ES|QL query (and EQL sequence query if multi-step correlation applies)
 2. Brief explanation of what it does
 3. Expected runtime estimate
 4. Suggestions for tuning if results are too noisy
@@ -106,49 +106,44 @@ Generate query now:
 
 ### Query Templates
 
-**Splunk SPL:**
+**Elastic ES|QL (Primary):**
 
-```spl
-/* H-#### | ATT&CK: T#### | Purpose: [description]
-   Earliest: -24h | Latest: now | Cap: 1000 | Owner: [name] */
-
-| tstats count from datamodel=YourDataModel where
-  [your conditions]
-  by _time, host, [key_fields] span=5m
-| head 1000
-| eval hunt_id="H-####", attack_technique="T####"
-| fields _time, host, [relevant_fields], hunt_id, attack_technique
+```esql
+// H-#### | ATT&CK: T#### | Purpose: [description]
+// TimeRange: last 24h | Cap: 100 | Owner: [name]
+FROM logs-endpoint.events.process-*
+| WHERE @timestamp >= NOW() - 24 hours
+  AND [your ECS conditions]
+| STATS event_count = COUNT(*) BY host.name, user.name, [key_ecs_fields]
+| EVAL hunt_id = "H-####", attack_technique = "T####"
+| SORT event_count DESC
+| LIMIT 100
 ```
 
-**KQL:**
+**Elastic EQL (Sequence Correlation):**
 
-```kql
-// H-#### | ATT&CK: T#### | Purpose: [description]
-// TimeRange: ago(24h) | Cap: 1000 | Owner: [name]
-
-YourTable
-| where TimeGenerated >= ago(24h)
-| where [your conditions]
-| summarize Count=count() by bin(TimeGenerated, 5m), Computer, [key_fields]
-| take 1000
-| extend HuntId="H-####", AttackTechnique="T####"
+```eql
+// H-#### | ATT&CK: T#### | Target: logs-endpoint.events.*
+sequence by host.id with maxspan=5m
+  [process where event.type == "start" and process.name == "powershell.exe"]
+  [network where destination.port in (443, 8443)]
 ```
 
 ### Query Best Practices
 
 **Performance:**
 
-- Use data models (Splunk) or summarize (KQL) when possible
-- Filter early - most restrictive conditions first
-- Limit fields - only return what you need
-- Set sensible time ranges - start with 24h, expand if needed
+- Target specific Elastic data streams (`logs-endpoint.events.*`, `logs-windows.*`) instead of `logs-*`
+- Filter early in `WHERE` — time range and exact keyword matches (`==`, `IN`) first
+- Project only required ECS columns with `KEEP` or aggregate with `STATS`
+- Set sensible time ranges — start with 24h, expand to 7–30 days after COUNT-FIRST validation
 
 **Safety:**
 
-- Always bound time - never open-ended searches
-- Always cap results - protect your SIEM
-- Test on small timeframes first - 1 hour before 24 hours
-- Use lookups for enrichment - don't join large datasets inline
+- Always bound `@timestamp` — never run unbounded searches
+- Always cap results with `| LIMIT` (ES|QL) or `--size` (EQL)
+- Test on small timeframes first — 1 hour or 24 hours before 7+ days
+- Use `LOOKUP JOIN` for enrichment rather than pulling massive raw event dumps
 
 **Signal Quality:**
 
@@ -274,25 +269,18 @@ Avoid vague lessons:
 - **Always validate** that queries are safe and bounded
 - **Use your judgment** - You know your environment better than AI
 
-### Platform-Specific Tips
+### Elastic Query Tips
 
-**Splunk:**
+**ES|QL (Primary):**
 
-- Mention "Splunk SPL" in your prompt
-- Specify data models when available
-- AI knows common Splunk patterns
+- Mention "Elastic ES|QL with ECS fields" in your prompt
+- Specify target data streams (`logs-endpoint.events.process-*`, `logs-windows.security-*`, `logs-aws.cloudtrail-*`)
+- Always include `@timestamp` filtering and `| LIMIT`
 
-**KQL (Sentinel/Defender):**
+**EQL (Sequence Hunting):**
 
-- Mention "KQL for Sentinel" or "KQL for Defender"
-- Specify table names (SecurityEvent, DeviceProcessEvents, etc.)
-- AI understands Sentinel-specific syntax
-
-**Elastic:**
-
-- Mention "Elastic EQL" or "Lucene query"
-- Specify index patterns
-- Note which Elastic stack version
+- Mention "Elastic EQL sequence query" when correlating multiple ordered events (e.g., process → file → network)
+- Join on `host.id` or `process.entity_id` with an explicit `with maxspan=...` window
 
 ---
 

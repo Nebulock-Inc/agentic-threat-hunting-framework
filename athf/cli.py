@@ -10,7 +10,7 @@ from rich.console import Console
 load_dotenv()
 
 from athf.__version__ import __version__  # noqa: E402
-from athf.commands import attack, context, env, hunt, init, investigate, research, similar, splunk  # noqa: E402
+from athf.commands import attack, context, elastic, env, hunt, init, investigate, research, similar  # noqa: E402
 from athf.commands.agent import agent  # noqa: E402
 from athf.commands.mcp import mcp  # noqa: E402
 from athf.commands.metrics import metrics  # noqa: E402
@@ -105,9 +105,9 @@ cli.add_command(mcp)
 # Metrics commands
 cli.add_command(metrics)
 
-# Integration commands (optional, requires additional dependencies)
-if splunk is not None:
-    cli.add_command(splunk)
+# Elastic Stack / Elastic SIEM primary query store commands
+if elastic is not None:
+    cli.add_command(elastic)
 
 # Load and register plugins
 PluginRegistry.load_plugins()

@@ -56,7 +56,7 @@ PsExec enables remote command execution.
     (hunts_dir / "H-0002.md").write_text(hunt2_content)
 
     # environment.md
-    (tmp_path / "environment.md").write_text("# Environment\nSIEM: Splunk\nEDR: CrowdStrike\n")
+    (tmp_path / "environment.md").write_text("# Environment\nSIEM: Elastic Security\nEDR: Elastic Defend\n")
 
     return tmp_path
 
@@ -120,4 +120,4 @@ class TestContext:
 
     def test_context_includes_environment(self, server):
         result = _call_tool(server, "athf_context", {"hunt_id": "H-0001"})
-        assert "Splunk" in result["environment"]
+        assert "Elastic Security" in result["environment"]

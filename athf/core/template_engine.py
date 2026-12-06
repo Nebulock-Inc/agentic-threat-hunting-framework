@@ -107,17 +107,19 @@ tags: {{ tags }}
 
 ### Data Source Information
 
-- **Index/Data Source:** {{ data_sources[0] if data_sources else '[SIEM index or data source]' }}
+- **Data Stream / Index:** {{ data_sources[0] if data_sources else '[Elastic data stream or index, e.g. logs-endpoint.events.*]' }}
 - **Time Range:** [Date range for hunt]
 - **Events Analyzed:** [Approximate count]
-- **Data Quality:** [Assessment of data completeness]
+- **Data Quality:** [Assessment of ECS field completeness]
 
 ### Hunting Queries
 
-#### Initial Query
+#### Initial Query (ES|QL)
 
-```
-[Your initial query]
+```esql
+FROM logs-*
+| WHERE @timestamp >= NOW() - 7 days
+| LIMIT 100
 ```
 
 **Query Notes:**

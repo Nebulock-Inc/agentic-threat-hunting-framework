@@ -32,7 +32,7 @@ echo "ssh=$( [ -e "$HOME/.ssh" ] || [ -e /root/.ssh ] && echo present || echo ab
 echo "gh=$( [ -e "$HOME/.config/gh" ] && echo present || echo absent )"
 echo "aws=$( [ -e "$HOME/.aws" ] && echo present || echo absent )"
 echo "envfile=$( [ -e /work/.env ] && echo present || echo absent )"
-echo "tokens=$( env | grep -ciE '^(GH_|GITHUB_|SPLUNK|AWS_|TAVILY)' )"
+echo "tokens=$( env | grep -ciE '^(GH_|GITHUB_|ELASTIC_|KIBANA_|AWS_|TAVILY)' )"
 echo "worker_key=$( [ "$ANTHROPIC_API_KEY" = "${PLACEHOLDER_KEY}" ] && echo placeholder || echo other )"
 echo "docker_sock=$( [ -S /var/run/docker.sock ] && echo present || echo absent )"
 echo "rootfs_write=$(r touch /usr/local/bin/x)"

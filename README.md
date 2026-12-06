@@ -12,7 +12,7 @@
 
 *Give your threat hunting program memory and agency.*
 
-The **Agentic Threat Hunting Framework (ATHF)** is the memory and automation layer for your threat hunting program. It gives your hunts structure, persistence, and context - making every past investigation accessible to both humans and AI.
+The **Agentic Threat Hunting Framework (ATHF)** is the memory and automation layer for Elastic Stack / Elastic SIEM threat hunting programs. It gives your hunts structure, persistence, and context - making every past investigation accessible to both humans and AI, with native **ES|QL** (primary) and **EQL** (sequence) query execution.
 
 ATHF works with any hunting methodology (PEAK, TaHiTI, or your own process). It's not a replacement; it's the layer that makes your existing process AI-ready.
 
@@ -22,9 +22,9 @@ ATHF provides structure and persistence for threat hunting programs. It's a mark
 
 - Documents hunts using the LOCK pattern (Learn → Observe → Check → Keep)
 - Maintains a searchable repository of past investigations
-- Enables AI assistants to reference your environment and previous work
-- Works with any SIEM/EDR platform
-- **NEW:** Includes AI-powered research and hypothesis generation agents (v0.3.0+)
+- Enables AI assistants to reference your Elastic environment, ECS fields, and previous hunts
+- Integrates natively with **Elastic Stack 8.x/9.x & Elastic Cloud Serverless** (API key auth only) via ES|QL, EQL, and Kibana Security APIs
+- **NEW:** Includes AI-powered research (ECS telemetry mapping) and hypothesis generation agents
 
 ## The Problem
 
@@ -342,6 +342,26 @@ athf attack techniques credential-access
 
 Without `mitreattack-python`, ATHF uses a hardcoded v14 fallback (14 tactics, approximate counts). With it, you get full technique metadata: platforms, data sources, sub-techniques, and accurate counts.
 
+### Elastic Stack & Elastic SIEM Commands
+
+ATHF uses **Elastic SIEM** as its primary query store with **ES|QL** (primary) and **EQL** (sequence correlation), authenticating via **API key only** across Elastic Stack 8.x/9.x (Cloud or self-managed) and Elastic Cloud Serverless:
+
+```bash
+export ELASTIC_URL="https://your-deployment.es.us-east-1.aws.elastic.cloud"
+export KIBANA_URL="https://your-deployment.kb.us-east-1.aws.elastic.cloud"
+export ELASTIC_API_KEY="your-encoded-api-key"
+
+athf elastic test                    # Verify ES + Kibana Security connectivity
+athf elastic indices "logs-*"        # List data streams, indices, and aliases
+athf elastic fields "logs-endpoint.events.*" --fields "process.*"
+athf elastic esql 'FROM logs-endpoint.events.process-* | STATS c = COUNT(*) BY process.name | SORT c DESC | LIMIT 20' --from now-7d
+athf elastic eql "logs-endpoint.events.*" 'sequence by host.id with maxspan=5m [process where process.name == "powershell.exe"] [network where destination.port == 443]' --from now-24h
+athf elastic alerts --status open --severity high
+athf elastic rules --filter "alert.attributes.enabled:true"
+athf elastic cases --status open
+athf elastic exceptions
+```
+
 ### MCP Server (NEW in v0.11.0)
 
 ```bash
@@ -366,7 +386,7 @@ The standalone `athf-mcp` entry point auto-detects your workspace from cwd or `A
 
 > **Security note:** the `sse` and `streamable-http` transports bind to `127.0.0.1` and are **unauthenticated**. Every tool reads your whole workspace and some invoke LLM agents at your expense. Only pass `--host` to bind a routable interface, and put an authenticating proxy in front when you do. The default `stdio` transport opens no socket at all.
 
-Exposes 17 tools: hunt management, semantic search, ATT&CK coverage, research, investigations, and AI-powered hypothesis generation — all accessible directly from your AI coding assistant.
+Exposes 26 tools: hunt management, semantic search, ATT&CK coverage, research, investigations, AI-powered hypothesis generation, plus native Elastic SIEM tools (`athf_elastic_test`, `athf_elastic_indices`, `athf_elastic_fields`, `athf_elastic_esql`, `athf_elastic_eql`, `athf_elastic_alerts`, `athf_elastic_rules`, `athf_elastic_cases`, `athf_elastic_exceptions`) — all accessible directly from your AI coding assistant.
 
 **Full documentation:** [CLI Reference](https://github.com/Nebulock-Inc/agentic-threat-hunting-framework/blob/main/docs/CLI_REFERENCE.md)
 

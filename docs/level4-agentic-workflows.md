@@ -183,7 +183,7 @@ A successful hunt hypothesis that has never been tested against a controlled sim
 
   Learn: Qakbot campaign using T1059.003 detected in CTI
   Observe: Adversaries spawn cmd.exe from suspicious parents (Office, browsers)
-  Check: [Generated Splunk query with bounds and limits]
+  Check: [Generated Elastic ES|QL query with @timestamp bounds and LIMIT]
   Keep: [Placeholder for execution results]
 
 - Creates: hunts/H-0156.md
@@ -196,8 +196,8 @@ A successful hunt hypothesis that has never been tested against a controlled sim
 ```
 [Triggered by Hypothesis Generator]
 - Reads AGENTS.md for data source availability
-- Checks: index=sysmon exists ✓
-- Checks: EventCode=1 available ✓
+- Checks: logs-windows.sysmon_operational-* exists ✓
+- Checks: event.code == "1" available ✓
 - Validates: MITRE technique T1059.003 format ✓
 - Reviews: Query has time bounds ✓
 - Reviews: Query has result limits ✓
@@ -237,7 +237,7 @@ You review H-0156.md:
 Decision: Approve and execute
 
 You: "Execute hunt H-0156"
-Claude: [Runs via Splunk MCP, finds 2 suspicious events, creates tickets]
+Claude: [Runs via Elastic MCP (athf_elastic_esql), finds 2 suspicious events, opens Elastic Security case]
 ```
 
 **Result:** From threat detection to actionable investigation in under 3 hours, most of it automated.

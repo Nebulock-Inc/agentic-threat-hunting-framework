@@ -105,11 +105,8 @@ Creates the standard ATHF directory structure with templates, configuration file
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `--non-interactive` | Flag | False | Skip interactive prompts and use defaults |
-| `--siem` | Choice | splunk | SIEM platform: `splunk`, `sentinel`, `elastic` |
-| `--edr` | Choice | crowdstrike | EDR platform: `crowdstrike`, `sentinelone`, `defender` |
-| `--hunt-prefix` | String | H | Prefix for hunt IDs (e.g., H-0001) |
-| `--retention-days` | Integer | 90 | Default data retention in days |
+| `--path` | String | `.` | Directory to initialize ATHF in |
+| `--non-interactive` | Flag | False | Skip interactive prompts and use Elastic Security + ES\|QL defaults |
 
 ### Examples
 
@@ -121,26 +118,24 @@ athf init
 
 You'll be prompted for:
 ```
-SIEM platform [splunk/sentinel/elastic]: splunk
-EDR platform [crowdstrike/sentinelone/defender]: crowdstrike
-Hunt ID prefix [H]: HUNT
-Default data retention (days) [90]: 180
+1. Workspace name: Production Hunts
+2. What Elastic deployment type are you using? [Elastic Security/Elastic Cloud Serverless/Elastic Stack (Self-Managed)]: Elastic Security
+   Primary query language [ES|QL/EQL]: ES|QL
+3. What's your primary EDR / Endpoint telemetry source? [Elastic Defend/CrowdStrike/SentinelOne/Defender/Other]: Elastic Defend
+4. Hunt ID prefix [H-]: H-
+5. Hunt retention (days) [365]: 365
 ```
 
-**Non-interactive mode** (use defaults):
+**Non-interactive mode** (use Elastic defaults):
 
 ```bash
 athf init --non-interactive
 ```
 
-**Custom configuration**:
+**Initialize in a specific directory**:
 
 ```bash
-athf init \
-  --siem sentinel \
-  --edr defender \
-  --hunt-prefix TH \
-  --retention-days 180
+athf init --path /path/to/workspace --non-interactive
 ```
 
 ### Directory Structure Created
@@ -158,15 +153,17 @@ athf init \
 
 ### Configuration File
 
-Creates `.athfconfig.yaml`:
+Creates `config/.athfconfig.yaml`:
 
 ```yaml
-siem: splunk
-edr: crowdstrike
-hunt_prefix: H
-retention_days: 90
-initialized: 2025-12-02T14:30:00
-version: 0.2.1
+workspace_name: my-hunts
+hunt_prefix: H-
+siem: Elastic Security
+edr: Elastic Defend
+query_language: ES|QL
+secondary_query_language: EQL
+schema: ECS
+hunt_retention_days: 365
 ```
 
 ### Exit Codes
@@ -1372,8 +1369,8 @@ athf investigate new \
   --title "Alert Triage - PowerShell Execution" \
   --type finding \
   --tags alert-triage,powershell,customer-x \
-  --data-source "EDR Telemetry" \
-  --data-source "Splunk" \
+  --data-source "Elastic Defend" \
+  --data-source "Elastic Security" \
   --related-hunt H-0013 \
   --investigator "Jane Doe" \
   --non-interactive
@@ -1428,8 +1425,8 @@ type: finding
 related_hunts:
   - H-0013
 data_sources:
-  - EDR Telemetry
-  - Splunk
+  - Elastic Defend
+  - Elastic Security
 tags:
   - alert-triage
   - powershell
@@ -2412,24 +2409,44 @@ Credential Access (17 techniques)
 
 ## Configuration
 
-ATHF uses `.athfconfig.yaml` for configuration:
+ATHF uses `config/.athfconfig.yaml` for configuration:
 
 ```yaml
-# SIEM platform
-siem: splunk  # Options: splunk, sentinel, elastic
+# Primary SIEM platform
+siem: Elastic Security  # Elastic Security | Elastic Cloud Serverless | Elastic Stack (Self-Managed)
+
+# Primary query languages & schema
+query_language: ES|QL
+secondary_query_language: EQL
+schema: ECS
 
 # EDR platform
-edr: crowdstrike  # Options: crowdstrike, sentinelone, defender
+edr: Elastic Defend  # Elastic Defend | CrowdStrike | SentinelOne | Defender | Other
 
 # Hunt ID prefix
-hunt_prefix: H  # Generates: H-0001, H-0002, etc.
+hunt_prefix: H-  # Generates: H-0001, H-0002, etc.
 
-# Default data retention
-retention_days: 90
+# Default hunt retention (days)
+hunt_retention_days: 365
+```
 
-# Metadata (auto-generated)
-initialized: 2025-12-02T14:30:00
-version: 0.2.1
+### Elastic Stack & Elastic SIEM Commands (`athf elastic`)
+
+Requires API key authentication (`ELASTIC_API_KEY` + `ELASTIC_URL` or `ELASTIC_CLOUD_ID`; `KIBANA_URL` for Security SIEM APIs). Basic auth is not supported.
+
+```bash
+athf elastic test                                              # Verify ES & Kibana connectivity
+athf elastic config                                            # Display Elastic env configuration
+athf elastic indices "logs-*"                                  # List data streams, indices, aliases
+athf elastic fields "logs-endpoint.events.*" --fields "process.*"
+athf elastic esql 'FROM logs-* | STATS c = COUNT(*) BY host.name | LIMIT 20' --from now-7d
+athf elastic search 'FROM logs-* | LIMIT 10' --from now-1h     # Alias for esql
+athf elastic eql "logs-endpoint.events.*" 'sequence by host.id with maxspan=5m [process where process.name == "powershell.exe"] [network where destination.port == 443]' --from now-24h
+athf elastic alerts --status open --severity high              # Kibana Security detection alerts
+athf elastic rules --filter "alert.attributes.enabled:true"    # Kibana Security detection rules
+athf elastic cases --status open                               # Kibana Security cases
+athf elastic case-create --title "Hunt H-0001 Finding" --description "..." --severity high
+athf elastic exceptions                                        # Kibana Security exception lists
 ```
 
 ### Environment Variables

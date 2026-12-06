@@ -31,10 +31,13 @@ CORPUS_ONLY_CAPABILITIES: FrozenSet[str] = frozenset(
     {
         "clickhouse_query",
         "dataset_query",
+        "elastic_search",
+        "eql_query",
+        "esql_query",
+        "kibana_query",
         "log_query",
         "log_review",
         "siem_search",
-        "splunk_search",
         "sql_query",
         "telemetry_review",
     }

@@ -77,9 +77,10 @@ def create_server(workspace_path: Optional[str] = None) -> "FastMCP":  # type: i
     mcp = FastMCP(
         name="athf",
         instructions=(
-            "ATHF (Agentic Threat Hunting Framework) server. "
-            "Provides threat hunting operations: search hunts, check ATT&CK coverage, "
-            "find similar hunts, create new hunts, run AI-powered research, and more. "
+            "ATHF (Agentic Threat Hunting Framework) server for Elastic Stack / Elastic SIEM. "
+            "Provides threat hunting operations (search hunts, ATT&CK coverage, similarity, "
+            "research, investigations) plus native Elastic SIEM tools (ES|QL, EQL, indices, "
+            "ECS field discovery, Security alerts, detection rules, cases, and exceptions). "
             f"Workspace: {_workspace}"
         ),
     )
@@ -91,6 +92,7 @@ def create_server(workspace_path: Optional[str] = None) -> "FastMCP":  # type: i
     from athf.mcp.tools.investigate_tools import register_investigate_tools
     from athf.mcp.tools.agent_tools import register_agent_tools
     from athf.mcp.tools.attack_tools import register_attack_tools
+    from athf.mcp.tools.elastic_tools import register_elastic_tools
 
     register_hunt_tools(mcp)
     register_search_tools(mcp)
@@ -98,6 +100,7 @@ def create_server(workspace_path: Optional[str] = None) -> "FastMCP":  # type: i
     register_investigate_tools(mcp)
     register_agent_tools(mcp)
     register_attack_tools(mcp)
+    register_elastic_tools(mcp)
 
     for ep in _discover_plugin_tools():
         try:
