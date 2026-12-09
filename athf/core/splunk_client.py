@@ -42,7 +42,9 @@ class SplunkClient:
         if not parsed.hostname:
             raise ValueError(f"Invalid Splunk host URL: {host}")
         if port is None:
-            parsed = parsed._replace(netloc=f"{parsed.netloc}:8089")
+            # "https://host:" has an empty port; drop the dangling colon so the
+            # default is not appended as "host::8089".
+            parsed = parsed._replace(netloc=f"{parsed.netloc.rstrip(':')}:8089")
             host = urlunsplit(parsed)
 
         self.base_url = host.rstrip("/")

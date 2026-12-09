@@ -401,13 +401,10 @@ def new(
 
     # Atomically allocate and create the hunt. ID discovery alone is not a
     # reservation: another agent may create the same ID between scan and write.
+    # create_hunt_file_atomic rejects a config hunt_prefix that could leave
+    # hunt_dir (e.g. "../"), so the containment check lives at the one place
+    # every hunt creator goes through.
     hunt_dir = get_hunt_directory(is_test=test)
-    try:
-        hunt_dir.resolve().relative_to(Path("hunts").resolve())
-    except (ValueError, OSError):
-        console.print("[red]Error: Invalid hunt file path[/red]")
-        raise click.Abort()
-
     try:
         hunt_id, hunt_file = manager.create_hunt_file_atomic(
             directory=hunt_dir,
@@ -415,6 +412,9 @@ def new(
             prefix=hunt_prefix,
         )
     except TemplateSecurityError as exc:
+        console.print(f"Error: {exc}", style="red", markup=False)
+        raise SystemExit(1) from exc
+    except (ValueError, TimeoutError, RuntimeError) as exc:
         console.print(f"Error: {exc}", style="red", markup=False)
         raise SystemExit(1) from exc
 
@@ -1511,6 +1511,15 @@ def metrics(
     if compare and not period:
         raise click.UsageError("--compare requires --period")
 
+    from datetime import datetime
+
+    from athf.core.hunt_guards import (
+        analyze_hunt_statuses,
+        check_period_compatibility,
+        parse_user_date,
+        suggest_date_range,
+        validate_date_range,
+    )
     from athf.core.hunt_metrics import calculate_metrics, format_metrics, format_quarterly_scorecard
     from athf.core.hunt_metrics_enhanced import (
         calculate_year_at_glance,
@@ -1522,14 +1531,6 @@ def metrics(
         format_year_as_csv,
         format_year_at_glance,
     )
-    from athf.core.hunt_guards import (
-        parse_user_date,
-        validate_date_range,
-        check_period_compatibility,
-        suggest_date_range,
-        analyze_hunt_statuses,
-    )
-    from datetime import datetime
 
     hunt_dir = _resolve_metrics_hunt_dir()
 

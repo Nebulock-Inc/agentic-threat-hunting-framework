@@ -659,7 +659,7 @@ class ResearchManager:
         frontmatter.setdefault("status", "completed")
 
         candidate_id = research_id
-        for _ in range(1000):
+        for _ in range(50):
             frontmatter["research_id"] = candidate_id
             yaml_content = yaml.dump(frontmatter, default_flow_style=False, sort_keys=False)
             candidate_content = re.sub(
@@ -678,17 +678,20 @@ class ResearchManager:
                 raise ValueError(f"Invalid research file path: {e}") from e
 
             try:
-                with open(file_path, "x", encoding="utf-8") as handle:
-                    handle.write(file_content)
+                handle = open(file_path, "x", encoding="utf-8")
             except FileExistsError:
                 candidate_id = self.get_next_research_id()
                 continue
-            except Exception:
+            # Only a file this call created may be removed on a failed write.
+            try:
+                with handle:
+                    handle.write(file_content)
+            except BaseException:
                 file_path.unlink(missing_ok=True)
                 raise
             return file_path
 
-        raise RuntimeError("Could not allocate a unique research ID after 1000 attempts")
+        raise RuntimeError("Could not allocate a unique research ID after 50 attempts")
 
     def calculate_stats(self) -> Dict[str, Any]:
         """Calculate research program statistics.

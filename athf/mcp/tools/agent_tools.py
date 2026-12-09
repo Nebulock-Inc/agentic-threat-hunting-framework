@@ -4,7 +4,7 @@ import logging
 from typing import Optional
 
 from athf.core.envelope import build_envelope
-from athf.mcp.server import get_workspace, _json_result
+from athf.mcp.server import _json_result, get_workspace
 
 logger = logging.getLogger(__name__)
 
@@ -32,10 +32,7 @@ def register_agent_tools(mcp: "FastMCP") -> None:  # type: ignore[name-defined] 
         research_id: Optional[str] = None,
         use_llm: bool = True,
     ) -> str:
-        from athf.agents.llm.hypothesis_generator import (
-            HypothesisGeneratorAgent,
-            HypothesisGenerationInput,
-        )
+        from athf.agents.llm.hypothesis_generator import HypothesisGenerationInput, HypothesisGeneratorAgent
         from athf.core.research_manager import ResearchManager
 
         workspace = get_workspace()
@@ -211,6 +208,12 @@ def register_agent_tools(mcp: "FastMCP") -> None:  # type: ignore[name-defined] 
             content=full_report,
             frontmatter=frontmatter,
         )
+        # The agent's ID is provisional: create_research_file advances it if
+        # another process already claimed that filename. Report what was written.
+        rid = file_path.stem
+        metadata = dict(result.metadata or {})
+        if "research_id" in metadata:
+            metadata["research_id"] = rid
 
         return _json_result({
             "research_id": rid,
@@ -219,5 +222,5 @@ def register_agent_tools(mcp: "FastMCP") -> None:  # type: ignore[name-defined] 
             "depth": depth,
             "recommended_hypothesis": output.recommended_hypothesis,
             "gaps_identified": output.gaps_identified,
-            "metadata": result.metadata,
+            "metadata": metadata,
         })

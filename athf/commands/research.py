@@ -99,11 +99,11 @@ def new(
     from athf.agents.llm.hunt_researcher import HuntResearcherAgent, ResearchInput
     from athf.core.research_manager import ResearchManager
 
-    # Get next research ID
+    # The research ID is assigned when the file is created (it can advance if
+    # another process claims the next ID meanwhile), so it is not shown here.
     manager = ResearchManager()
-    research_id = manager.get_next_research_id()
 
-    console.print(f"\n[bold cyan]Starting Research: {research_id}[/bold cyan]")
+    console.print("\n[bold cyan]Starting Research[/bold cyan]")
     console.print(f"[bold]Topic:[/bold] {topic}")
     console.print(f"[bold]Depth:[/bold] {depth} ({'~5 min' if depth == 'basic' else '~15-20 min'})")
     if technique:
@@ -176,6 +176,8 @@ def new(
         frontmatter=frontmatter,
     )
     output.research_id = file_path.stem
+    if "research_id" in result.metadata:
+        result.metadata["research_id"] = output.research_id
 
     # Display results
     if output_format == "json":

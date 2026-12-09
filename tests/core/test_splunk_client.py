@@ -14,6 +14,9 @@ from athf.core.splunk_client import SplunkClient
         ("https://splunk.example.com:8443", "https://splunk.example.com:8443"),
         ("https://splunk.example.com/services", "https://splunk.example.com:8089/services"),
         ("http://[::1]", "http://[::1]:8089"),
+        ("https://splunk.example.com:", "https://splunk.example.com:8089"),
+        ("https://splunk.example.com:/services", "https://splunk.example.com:8089/services"),
+        ("http://[::1]:", "http://[::1]:8089"),
     ],
 )
 def test_normalizes_host_without_corrupting_explicit_ports(host, expected):

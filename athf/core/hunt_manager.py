@@ -3,6 +3,7 @@
 import errno
 import os
 import re
+import sys
 import time
 from contextlib import contextmanager
 from pathlib import Path
@@ -14,27 +15,53 @@ from athf.core.hunt_types import HUNT_TYPES, UNCATEGORIZED_LABEL, normalize_hunt
 from athf.core.verdicts import VERDICTS, precision_pair, tally_frontmatter_verdicts
 from athf.utils.validation import validate_file_path, validate_hunt_id
 
+_LOCK_TIMEOUT_SECONDS = 60.0
+
+# A hunt prefix becomes part of a filename. Anything beyond these characters
+# (path separators, "..", control characters) could escape the hunts tree.
+_SAFE_HUNT_PREFIX = re.compile(r"^[A-Za-z0-9_-]+\Z")
+
+
+def _is_lock_contention(exc: OSError) -> bool:
+    return exc.errno in {errno.EACCES, errno.EAGAIN, errno.EWOULDBLOCK} or getattr(exc, "winerror", None) == 33
+
+
+def _acquire_lock(
+    attempt: Callable[[], None],
+    timeout_seconds: float = _LOCK_TIMEOUT_SECONDS,
+    poll_interval: float = 0.05,
+) -> None:
+    """Poll a non-blocking lock attempt until it succeeds or the deadline passes.
+
+    Both platforms use the same bounded wait, so a stuck holder (a hung process,
+    a stale NFS lock) surfaces as ``TimeoutError`` instead of hanging forever.
+    """
+    deadline = time.monotonic() + timeout_seconds
+    while True:
+        try:
+            attempt()
+            return
+        except OSError as exc:
+            if not _is_lock_contention(exc):
+                raise
+            if time.monotonic() >= deadline:
+                raise TimeoutError("Timed out waiting for the ATHF hunt ID allocation lock") from exc
+            time.sleep(poll_interval)
+
 
 def _acquire_windows_lock(
     handle: Any,
     locking: Callable[[int, int, int], None],
     nonblocking_mode: int,
-    timeout_seconds: float = 60.0,
+    timeout_seconds: float = _LOCK_TIMEOUT_SECONDS,
     poll_interval: float = 0.05,
 ) -> None:
     """Acquire a Windows byte-range lock without msvcrt's ten-second ceiling."""
-    deadline = time.monotonic() + timeout_seconds
-    while True:
-        try:
-            locking(handle.fileno(), nonblocking_mode, 1)
-            return
-        except OSError as exc:
-            is_contention = exc.errno in {errno.EACCES, errno.EAGAIN} or getattr(exc, "winerror", None) == 33
-            if not is_contention:
-                raise
-            if time.monotonic() >= deadline:
-                raise TimeoutError("Timed out waiting for the ATHF hunt ID allocation lock") from exc
-            time.sleep(poll_interval)
+    _acquire_lock(
+        lambda: locking(handle.fileno(), nonblocking_mode, 1),
+        timeout_seconds=timeout_seconds,
+        poll_interval=poll_interval,
+    )
 
 
 @contextmanager
@@ -45,7 +72,9 @@ def _allocation_lock(hunts_dir: Path) -> Iterator[None]:
     lock_path = lock_root / "hunt-id-allocation.lock"
 
     with open(lock_path, "a+b") as handle:
-        if os.name == "nt":
+        # sys.platform (not os.name) so mypy type-checks only the branch for the
+        # platform it is run on; fcntl/msvcrt each exist on one platform only.
+        if sys.platform == "win32":
             import msvcrt
 
             handle.seek(0, os.SEEK_END)
@@ -53,20 +82,16 @@ def _allocation_lock(hunts_dir: Path) -> Iterator[None]:
                 handle.write(b"\0")
                 handle.flush()
             handle.seek(0)
-            _acquire_windows_lock(
-                handle,
-                msvcrt.locking,  # type: ignore[attr-defined]
-                msvcrt.LK_NBLCK,  # type: ignore[attr-defined]
-            )
+            _acquire_windows_lock(handle, msvcrt.locking, msvcrt.LK_NBLCK)
             try:
                 yield
             finally:
                 handle.seek(0)
-                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)  # type: ignore[attr-defined]
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
         else:
             import fcntl
 
-            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+            _acquire_lock(lambda: fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB))
             try:
                 yield
             finally:
@@ -343,14 +368,22 @@ class HuntManager:
         directory: Path,
         content_factory: Callable[[str], str],
         prefix: str = "H-",
-        max_attempts: int = 1000,
+        max_attempts: int = 50,
     ) -> Tuple[str, Path]:
         """Allocate an ID and exclusively create its hunt file.
 
         ID discovery is necessarily a snapshot. Another process may claim the
         same ID before this process writes, so creation uses ``x`` mode and
         retries with a fresh snapshot on collision.
+
+        Raises:
+            ValueError: ``prefix`` contains characters that could leave ``directory``.
+            TimeoutError: The allocation lock could not be acquired.
+            RuntimeError: No free ID was found within ``max_attempts``.
         """
+        if not _SAFE_HUNT_PREFIX.match(prefix):
+            raise ValueError(f"Invalid hunt_prefix {prefix!r}: use only letters, digits, '-' and '_'")
+
         directory = Path(directory)
         directory.mkdir(parents=True, exist_ok=True)
 
@@ -358,13 +391,17 @@ class HuntManager:
             with _allocation_lock(self.hunts_dir):
                 hunt_id = self.get_next_hunt_id(prefix=prefix)
                 hunt_file = directory / f"{hunt_id}.md"
+                # Render before opening: a factory failure must never reach the
+                # cleanup below, which may only remove a file this call created.
+                content = content_factory(hunt_id)
                 try:
-                    content = content_factory(hunt_id)
-                    with open(hunt_file, "x", encoding="utf-8") as handle:
-                        handle.write(content)
+                    handle = open(hunt_file, "x", encoding="utf-8")
                 except FileExistsError:
                     continue
-                except Exception:
+                try:
+                    with handle:
+                        handle.write(content)
+                except BaseException:
                     hunt_file.unlink(missing_ok=True)
                     raise
                 return hunt_id, hunt_file

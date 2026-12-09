@@ -68,3 +68,37 @@ def test_partial_research_failure_is_not_persisted_as_complete(tmp_path):
     assert frontmatter["llm_failures"] == 4
     assert frontmatter["data_source_availability"] == {"process_activity": True}
     assert result["warnings"] == agent_result.warnings
+
+
+def test_agent_researcher_returns_id_of_file_it_actually_created(tmp_path):
+    """If the agent's proposed ID is already taken, the tool must report the
+    ID it ended up writing, not the one that now belongs to another document."""
+    (tmp_path / ".athfconfig.yaml").write_text("workspace_name: test\n")
+    for directory in ("hunts", "research", "investigations"):
+        (tmp_path / directory).mkdir()
+    taken = tmp_path / "research" / "R-0001.md"
+    taken.write_text("---\nresearch_id: R-0001\n---\nanother agent's research\n")
+    server = create_server(str(tmp_path))
+    output = SimpleNamespace(
+        research_id="R-0001",
+        topic="Credential dumping",
+        system_research=_skill(),
+        adversary_tradecraft=_skill(),
+        telemetry_mapping=_skill(),
+        related_work=_skill(),
+        synthesis=_skill(),
+        recommended_hypothesis="hypothesis",
+        gaps_identified=[],
+    )
+    agent_result = SimpleNamespace(success=True, data=output, error=None, warnings=[], metadata={"research_id": "R-0001"})
+
+    with patch(
+        "athf.agents.llm.hunt_researcher.HuntResearcherAgent.execute",
+        return_value=agent_result,
+    ):
+        result = _call_tool(server, "athf_agent_run_researcher", {"topic": output.topic, "use_web_search": False})
+
+    assert result["research_id"] == "R-0002"
+    assert result["file_path"].endswith("R-0002.md")
+    assert result["metadata"]["research_id"] == "R-0002"
+    assert taken.read_text() == "---\nresearch_id: R-0001\n---\nanother agent's research\n"

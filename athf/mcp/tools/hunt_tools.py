@@ -2,7 +2,7 @@
 
 from typing import Optional
 
-from athf.mcp.server import get_workspace, _json_result
+from athf.mcp.server import _json_result, get_workspace
 
 
 def register_hunt_tools(mcp: "FastMCP") -> None:  # type: ignore[name-defined]  # noqa: F821
@@ -206,7 +206,7 @@ def register_hunt_tools(mcp: "FastMCP") -> None:  # type: ignore[name-defined]  
         hunt_dir = workspace / "hunts" / "production" / str(now.year) / quarter
         try:
             hunt_id, hunt_file = manager.create_hunt_file_atomic(hunt_dir, render_content)
-        except RuntimeError as exc:
+        except (ValueError, TimeoutError, RuntimeError) as exc:
             return _json_result({"error": str(exc)})
 
         return _json_result({

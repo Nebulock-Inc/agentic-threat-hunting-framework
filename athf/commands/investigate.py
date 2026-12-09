@@ -182,16 +182,16 @@ def new(
             related_hunts=inv_related_hunts,
         )
 
+    # No path check here: IDs are generated as I-NNNN, so the filename cannot
+    # leave investigations_dir. (Comparing the directory to itself checked nothing.)
     try:
-        investigations_dir.resolve().relative_to(Path("investigations").resolve())
-    except (ValueError, OSError):
-        console.print("[red]Error: Invalid investigation file path[/red]")
-        raise click.Abort()
-
-    investigation_id, investigation_file = create_investigation_file_atomic(
-        investigations_dir,
-        render_content,
-    )
+        investigation_id, investigation_file = create_investigation_file_atomic(
+            investigations_dir,
+            render_content,
+        )
+    except RuntimeError as exc:
+        console.print(f"Error: {exc}", style="red", markup=False)
+        raise click.Abort() from exc
 
     console.print(f"[bold]Investigation ID:[/bold] {investigation_id}")
     console.print(f"\n[bold green]✅ Created {investigation_id}: {inv_title}[/bold green]")
@@ -697,41 +697,39 @@ def promote(
             choices=["planning", "in-progress", "completed", "archived"],
         )
 
-    # Get next hunt ID
-    hunt_manager = HuntManager()
-    hunt_id = hunt_manager.get_next_hunt_id()
+    # Allocate the hunt ID and create the file atomically. A bare
+    # get_next_hunt_id() + open("w") could hand out an ID another creator
+    # (hunt new, MCP hunt_new) just claimed and then truncate that hunt.
+    from athf.commands.hunt import get_hunt_directory
 
-    console.print(f"\n[bold]Hunt ID:[/bold] {hunt_id}")
-
-    # Create hunt frontmatter
     today = datetime.now().strftime("%Y-%m-%d")
-    hunt_frontmatter = {
-        "hunt_id": hunt_id,
-        "title": inv_title,
-        "status": hunt_status,
-        "date": today,
-        "hunter": inv_investigator,
-        "platform": hunt_platforms,
-        "tactics": hunt_tactics,
-        "techniques": [hunt_technique],
-        "data_sources": inv_data_sources,
-        "related_hunts": inv_related_hunts,
-        "spawned_from": investigation_id,  # Reference investigation
-        "findings_count": 0,
-        # No legacy counters. An explicit true_positives outranks the tally derived
-        # from verdicts, so seeding one here would arm a fuse: the hunter writes an
-        # attested 'confirmed' finding later and the count still reads zero.
-        "findings": [],
-        "ruled_out": [],
-        "customer_deliverables": [],
-        "tags": inv_tags,
-    }
 
-    # Convert to YAML
-    yaml_content = yaml.dump(hunt_frontmatter, default_flow_style=False, sort_keys=False)
+    def render_hunt(hunt_id: str) -> str:
+        hunt_frontmatter = {
+            "hunt_id": hunt_id,
+            "title": inv_title,
+            "status": hunt_status,
+            "date": today,
+            "hunter": inv_investigator,
+            "platform": hunt_platforms,
+            "tactics": hunt_tactics,
+            "techniques": [hunt_technique],
+            "data_sources": inv_data_sources,
+            "related_hunts": inv_related_hunts,
+            "spawned_from": investigation_id,  # Reference investigation
+            "findings_count": 0,
+            # No legacy counters. An explicit true_positives outranks the tally derived
+            # from verdicts, so seeding one here would arm a fuse: the hunter writes an
+            # attested 'confirmed' finding later and the count still reads zero.
+            "findings": [],
+            "ruled_out": [],
+            "customer_deliverables": [],
+            "tags": inv_tags,
+        }
+        yaml_content = yaml.dump(hunt_frontmatter, default_flow_style=False, sort_keys=False)
 
-    # Build hunt content (preserve investigation content structure)
-    hunt_content = f"""---
+        # Preserve the investigation content structure
+        return f"""---
 {yaml_content}---
 
 # {hunt_id}: {inv_title}
@@ -748,22 +746,14 @@ def promote(
 {inv_content}
 """
 
-    # Write hunt file using hierarchical directory structure
-    from athf.commands.hunt import get_hunt_directory
-
-    hunt_dir = get_hunt_directory()
-    hunt_dir.mkdir(parents=True, exist_ok=True)
-    hunt_file = hunt_dir / f"{hunt_id}.md"
-
-    # Validate path is within hunts directory (Python 3.8 compatible)
+    hunt_manager = HuntManager()
     try:
-        hunt_file.resolve().relative_to(Path("hunts").resolve())
-    except (ValueError, OSError):
-        console.print("[red]Error: Invalid hunt file path[/red]")
-        return
+        hunt_id, hunt_file = hunt_manager.create_hunt_file_atomic(get_hunt_directory(), render_hunt)
+    except (ValueError, TimeoutError, RuntimeError) as exc:
+        console.print(f"Error: {exc}", style="red", markup=False)
+        raise click.Abort() from exc
 
-    with open(hunt_file, "w", encoding="utf-8") as f:
-        f.write(hunt_content)
+    console.print(f"\n[bold]Hunt ID:[/bold] {hunt_id}")
 
     console.print(f"\n[bold green]✅ Promoted {investigation_id} to {hunt_id}[/bold green]")
 

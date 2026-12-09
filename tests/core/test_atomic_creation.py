@@ -127,10 +127,104 @@ def test_allocators_count_filenames_with_missing_metadata(tmp_path):
 
     investigations_dir = tmp_path / "investigations"
     investigations_dir.mkdir()
-    (investigations_dir / "I-0001.md").write_text(
-        "---\ninvestigation_id:\ntitle: Empty ID\ndate: 2026-12-09\n---\n"
+    (investigations_dir / "I-0001.md").write_text("---\ninvestigation_id:\ntitle: Empty ID\ndate: 2026-12-09\n---\n")
+    assert (
+        create_investigation_file_atomic(
+            investigations_dir,
+            lambda investigation_id: f"---\ninvestigation_id: {investigation_id}\n---\n",
+        )[0]
+        == "I-0002"
     )
-    assert create_investigation_file_atomic(
-        investigations_dir,
-        lambda investigation_id: f"---\ninvestigation_id: {investigation_id}\n---\n",
-    )[0] == "I-0002"
+
+
+# --- PR #85 review follow-ups -------------------------------------------------
+
+
+def test_posix_lock_times_out_instead_of_blocking_forever():
+    from athf.core.hunt_manager import _acquire_lock
+
+    def contended():
+        raise BlockingIOError(errno.EAGAIN, "held elsewhere")
+
+    with pytest.raises(TimeoutError):
+        _acquire_lock(contended, timeout_seconds=0, poll_interval=0)
+
+
+def test_lock_retries_contention_then_succeeds():
+    from athf.core.hunt_manager import _acquire_lock
+
+    attempts = 0
+
+    def attempt():
+        nonlocal attempts
+        attempts += 1
+        if attempts < 3:
+            raise BlockingIOError(errno.EAGAIN, "held elsewhere")
+
+    _acquire_lock(attempt, poll_interval=0)
+    assert attempts == 3
+
+
+def test_failing_content_factory_does_not_delete_existing_file(tmp_path):
+    """The factory runs before any file is opened, so a failure must not unlink
+    a path this process never created (e.g. on a case-insensitive filesystem)."""
+    hunts_dir = tmp_path / "hunts"
+    destination = hunts_dir / "production"
+    destination.mkdir(parents=True)
+    manager = HuntManager(hunts_dir)
+    target = destination / f"{manager.get_next_hunt_id()}.md"
+    target.write_text("someone else's hunt")
+
+    manager.get_next_hunt_id = lambda prefix="H-": target.stem  # stale snapshot
+
+    def boom(hunt_id):
+        raise ValueError("template failed")
+
+    with pytest.raises(ValueError, match="template failed"):
+        manager.create_hunt_file_atomic(destination, boom)
+    assert target.read_text() == "someone else's hunt"
+
+
+def test_failing_investigation_factory_does_not_delete_existing_file(tmp_path, monkeypatch):
+    import athf.core.investigation_parser as ip
+
+    investigations_dir = tmp_path / "investigations"
+    investigations_dir.mkdir()
+    target = investigations_dir / "I-0001.md"
+    target.write_text("someone else's investigation")
+    monkeypatch.setattr(ip, "get_next_investigation_id", lambda _d: "I-0001")
+
+    def boom(investigation_id):
+        raise ValueError("template failed")
+
+    with pytest.raises(ValueError, match="template failed"):
+        create_investigation_file_atomic(investigations_dir, boom)
+    assert target.read_text() == "someone else's investigation"
+
+
+@pytest.mark.parametrize("prefix", ["../", "../../etc/H-", "H/", "H\\", "", "H-\n"])
+def test_hunt_prefix_with_path_characters_is_rejected(tmp_path, prefix):
+    hunts_dir = tmp_path / "hunts"
+    manager = HuntManager(hunts_dir)
+    with pytest.raises(ValueError, match="hunt_prefix"):
+        manager.create_hunt_file_atomic(hunts_dir / "production", lambda h: "x", prefix=prefix)
+    assert not list(tmp_path.rglob("*.md"))
+
+
+def test_persistent_collision_gives_up_quickly(tmp_path):
+    hunts_dir = tmp_path / "hunts"
+    destination = hunts_dir / "production"
+    destination.mkdir(parents=True)
+    (destination / "H-0001.md").write_text("taken")
+    manager = HuntManager(hunts_dir)
+    calls = 0
+
+    def stuck(prefix="H-"):
+        nonlocal calls
+        calls += 1
+        return "H-0001"
+
+    manager.get_next_hunt_id = stuck
+    with pytest.raises(RuntimeError, match="unique hunt ID"):
+        manager.create_hunt_file_atomic(destination, lambda h: "x")
+    assert calls <= 50

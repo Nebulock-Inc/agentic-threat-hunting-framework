@@ -265,7 +265,7 @@ def get_next_investigation_id(investigations_dir: Path) -> str:
 def create_investigation_file_atomic(
     investigations_dir: Path,
     content_factory: Callable[[str], str],
-    max_attempts: int = 1000,
+    max_attempts: int = 50,
 ) -> Tuple[str, Path]:
     """Allocate an investigation ID and exclusively create its file."""
     investigations_dir = Path(investigations_dir)
@@ -276,11 +276,14 @@ def create_investigation_file_atomic(
         investigation_file = investigations_dir / f"{investigation_id}.md"
         content = content_factory(investigation_id)
         try:
-            with open(investigation_file, "x", encoding="utf-8") as handle:
-                handle.write(content)
+            handle = open(investigation_file, "x", encoding="utf-8")
         except FileExistsError:
             continue
-        except Exception:
+        # Only a file this call created may be removed on a failed write.
+        try:
+            with handle:
+                handle.write(content)
+        except BaseException:
             investigation_file.unlink(missing_ok=True)
             raise
         return investigation_id, investigation_file
