@@ -1,14 +1,76 @@
 """Manage hunt files and operations."""
 
+import errno
+import os
 import re
+import time
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Callable, Dict, Iterator, List, Optional, Set, Tuple
 
 from athf.core.attack_matrix import ATTACK_TACTICS, TOTAL_TECHNIQUES, get_sorted_tactics
 from athf.core.hunt_parser import parse_hunt_file
 from athf.core.hunt_types import HUNT_TYPES, UNCATEGORIZED_LABEL, normalize_hunt_type
 from athf.core.verdicts import VERDICTS, precision_pair, tally_frontmatter_verdicts
 from athf.utils.validation import validate_file_path, validate_hunt_id
+
+
+def _acquire_windows_lock(
+    handle: Any,
+    locking: Callable[[int, int, int], None],
+    nonblocking_mode: int,
+    timeout_seconds: float = 60.0,
+    poll_interval: float = 0.05,
+) -> None:
+    """Acquire a Windows byte-range lock without msvcrt's ten-second ceiling."""
+    deadline = time.monotonic() + timeout_seconds
+    while True:
+        try:
+            locking(handle.fileno(), nonblocking_mode, 1)
+            return
+        except OSError as exc:
+            is_contention = exc.errno in {errno.EACCES, errno.EAGAIN} or getattr(exc, "winerror", None) == 33
+            if not is_contention:
+                raise
+            if time.monotonic() >= deadline:
+                raise TimeoutError("Timed out waiting for the ATHF hunt ID allocation lock") from exc
+            time.sleep(poll_interval)
+
+
+@contextmanager
+def _allocation_lock(hunts_dir: Path) -> Iterator[None]:
+    """Serialize ID discovery and creation across processes for one workspace."""
+    lock_root = hunts_dir.resolve().parent / ".athf" / "locks"
+    lock_root.mkdir(parents=True, exist_ok=True)
+    lock_path = lock_root / "hunt-id-allocation.lock"
+
+    with open(lock_path, "a+b") as handle:
+        if os.name == "nt":
+            import msvcrt
+
+            handle.seek(0, os.SEEK_END)
+            if handle.tell() == 0:
+                handle.write(b"\0")
+                handle.flush()
+            handle.seek(0)
+            _acquire_windows_lock(
+                handle,
+                msvcrt.locking,  # type: ignore[attr-defined]
+                msvcrt.LK_NBLCK,  # type: ignore[attr-defined]
+            )
+            try:
+                yield
+            finally:
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)  # type: ignore[attr-defined]
+        else:
+            import fcntl
+
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
 
 def _hunt_type_matches(actual: Optional[str], wanted: str) -> bool:
@@ -249,16 +311,19 @@ class HuntManager:
         Returns:
             Next hunt ID (e.g., H-0023)
         """
-        hunts = self.list_hunts()
-
-        if not hunts:
-            return f"{prefix}0001"
-
-        # Extract numbers from hunt IDs with matching prefix
+        # Filenames are the allocation boundary. Include them even when a file
+        # is empty, partially written, or otherwise unparseable so concurrent
+        # creators never hand out an ID another process has already claimed.
         numbers = []
         pattern = re.compile(rf"^{re.escape(prefix)}(\d+)$")
 
-        for hunt in hunts:
+        for hunt_file in self.find_all_hunt_files():
+            match = pattern.match(hunt_file.stem)
+            if match:
+                numbers.append(int(match.group(1)))
+
+        # Keep supporting workspaces whose filename and frontmatter ID differ.
+        for hunt in self.list_hunts():
             hunt_id = hunt.get("hunt_id")
             if not hunt_id or not isinstance(hunt_id, str):
                 continue
@@ -272,6 +337,39 @@ class HuntManager:
         # Next number with zero-padding
         next_num = max(numbers) + 1
         return f"{prefix}{next_num:04d}"
+
+    def create_hunt_file_atomic(
+        self,
+        directory: Path,
+        content_factory: Callable[[str], str],
+        prefix: str = "H-",
+        max_attempts: int = 1000,
+    ) -> Tuple[str, Path]:
+        """Allocate an ID and exclusively create its hunt file.
+
+        ID discovery is necessarily a snapshot. Another process may claim the
+        same ID before this process writes, so creation uses ``x`` mode and
+        retries with a fresh snapshot on collision.
+        """
+        directory = Path(directory)
+        directory.mkdir(parents=True, exist_ok=True)
+
+        for _ in range(max_attempts):
+            with _allocation_lock(self.hunts_dir):
+                hunt_id = self.get_next_hunt_id(prefix=prefix)
+                hunt_file = directory / f"{hunt_id}.md"
+                try:
+                    content = content_factory(hunt_id)
+                    with open(hunt_file, "x", encoding="utf-8") as handle:
+                        handle.write(content)
+                except FileExistsError:
+                    continue
+                except Exception:
+                    hunt_file.unlink(missing_ok=True)
+                    raise
+                return hunt_id, hunt_file
+
+        raise RuntimeError(f"Could not allocate a unique hunt ID after {max_attempts} attempts")
 
     def search_hunts(self, query: str, directory: Optional[str] = None) -> List[Dict]:
         """Full-text search across all hunt files.

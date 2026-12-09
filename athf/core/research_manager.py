@@ -154,21 +154,21 @@ class ResearchManager:
         pattern = re.compile(rf"^{re.escape(prefix)}(\d+)$")
 
         for research_file in research_files:
+            filename_match = pattern.match(research_file.stem)
+            if filename_match:
+                numbers.append(int(filename_match.group(1)))
             try:
                 research_data = parse_research_file(research_file)
                 research_id = research_data.get("frontmatter", {}).get("research_id")
 
-                if not research_id or not isinstance(research_id, str):
+                if not isinstance(research_id, str):
                     continue
 
                 match = pattern.match(research_id)
                 if match:
                     numbers.append(int(match.group(1)))
             except Exception:
-                # Try to extract from filename if parsing fails
-                match = pattern.match(research_file.stem)
-                if match:
-                    numbers.append(int(match.group(1)))
+                continue
 
         if not numbers:
             return f"{prefix}0001"
@@ -652,29 +652,43 @@ class ResearchManager:
         Returns:
             Path to created file
         """
-        # Ensure research_id and topic are in frontmatter
-        frontmatter["research_id"] = research_id
+        # Ensure topic is in frontmatter. The ID may advance below if another
+        # process has already claimed the requested filename.
         frontmatter["topic"] = topic
         frontmatter.setdefault("created_date", datetime.now().strftime("%Y-%m-%d"))
         frontmatter.setdefault("status", "completed")
 
-        # Build file content
-        yaml_content = yaml.dump(frontmatter, default_flow_style=False, sort_keys=False)
-        file_content = f"---\n{yaml_content}---\n\n{content}"
+        candidate_id = research_id
+        for _ in range(1000):
+            frontmatter["research_id"] = candidate_id
+            yaml_content = yaml.dump(frontmatter, default_flow_style=False, sort_keys=False)
+            candidate_content = re.sub(
+                rf"^#\s+{re.escape(research_id)}:",
+                f"# {candidate_id}:",
+                content,
+                count=1,
+                flags=re.MULTILINE,
+            )
+            file_content = f"---\n{yaml_content}---\n\n{candidate_content}"
+            file_path = self.research_dir / f"{candidate_id}.md"
 
-        # Write file
-        file_path = self.research_dir / f"{research_id}.md"
+            try:
+                file_path.resolve().relative_to(self.research_dir.resolve())
+            except (ValueError, OSError) as e:
+                raise ValueError(f"Invalid research file path: {e}") from e
 
-        # Validate path is within research directory (Python 3.8 compatible)
-        try:
-            file_path.resolve().relative_to(self.research_dir.resolve())
-        except (ValueError, OSError) as e:
-            raise ValueError(f"Invalid research file path: {e}") from e
+            try:
+                with open(file_path, "x", encoding="utf-8") as handle:
+                    handle.write(file_content)
+            except FileExistsError:
+                candidate_id = self.get_next_research_id()
+                continue
+            except Exception:
+                file_path.unlink(missing_ok=True)
+                raise
+            return file_path
 
-        with open(file_path, "w", encoding="utf-8") as f:
-            f.write(file_content)
-
-        return file_path
+        raise RuntimeError("Could not allocate a unique research ID after 1000 attempts")
 
     def calculate_stats(self) -> Dict[str, Any]:
         """Calculate research program statistics.

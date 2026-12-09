@@ -166,7 +166,6 @@ def register_hunt_tools(mcp: "FastMCP") -> None:  # type: ignore[name-defined]  
 
         workspace = get_workspace()
         manager = HuntManager(hunts_dir=workspace / "hunts")
-        hunt_id = manager.get_next_hunt_id()
 
         tactics_list = [tactic] if tactic else None
         platform_list = [platform] if platform else None
@@ -179,40 +178,36 @@ def register_hunt_tools(mcp: "FastMCP") -> None:  # type: ignore[name-defined]  
         if not technology_domain and platform_list:
             technology_domain = infer_technology_domain(platform_list)
 
-        content = render_hunt_template(
-            hunt_id=hunt_id,
-            title=title,
-            technique=technique,
-            tactics=tactics_list,
-            platform=platform_list,
-            data_sources=data_source_list,
-            hypothesis=hypothesis,
-            threat_context=threat_context,
-            actor=actor,
-            behavior=behavior,
-            location=location,
-            evidence=evidence,
-            hunter=hunter or UNFILLED_HUNTER,
-            workspace_root=workspace,
-            spawned_from=research_id,
-            technology_domain=technology_domain,
-            data_sources_available=data_sources_available,
-        )
+        def render_content(hunt_id: str) -> str:
+            return render_hunt_template(
+                hunt_id=hunt_id,
+                title=title,
+                technique=technique,
+                tactics=tactics_list,
+                platform=platform_list,
+                data_sources=data_source_list,
+                hypothesis=hypothesis,
+                threat_context=threat_context,
+                actor=actor,
+                behavior=behavior,
+                location=location,
+                evidence=evidence,
+                hunter=hunter or UNFILLED_HUNTER,
+                workspace_root=workspace,
+                spawned_from=research_id,
+                technology_domain=technology_domain,
+                data_sources_available=data_sources_available,
+            )
 
         from datetime import datetime
 
         now = datetime.now()
         quarter = f"Q{(now.month - 1) // 3 + 1}"
         hunt_dir = workspace / "hunts" / "production" / str(now.year) / quarter
-        hunt_dir.mkdir(parents=True, exist_ok=True)
-        hunt_file = hunt_dir / f"{hunt_id}.md"
-
-        # Atomic exclusive create to prevent TOCTOU race
         try:
-            with open(str(hunt_file), "x", encoding="utf-8") as fh:
-                fh.write(content)
-        except FileExistsError:
-            return _json_result({"error": f"Hunt file already exists: {hunt_file}"})
+            hunt_id, hunt_file = manager.create_hunt_file_atomic(hunt_dir, render_content)
+        except RuntimeError as exc:
+            return _json_result({"error": str(exc)})
 
         return _json_result({
             "hunt_id": hunt_id,

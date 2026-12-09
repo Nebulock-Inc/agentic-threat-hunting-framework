@@ -13,9 +13,9 @@ from rich.prompt import Prompt
 from rich.table import Table
 
 from athf.core.investigation_parser import (
+    create_investigation_file_atomic,
     find_investigation_file,
     get_all_investigations,
-    get_next_investigation_id,
     validate_investigation_file,
 )
 from athf.utils.validation import validate_investigation_id
@@ -124,15 +124,11 @@ def new(
     investigations_dir = Path("investigations")
     investigations_dir.mkdir(exist_ok=True)
 
-    # Get next investigation ID
-    investigation_id = get_next_investigation_id(investigations_dir)
-    console.print(f"[bold]Investigation ID:[/bold] {investigation_id}")
-
     # Gather investigation details
     if non_interactive:
         if not title:
             console.print("[red]Error: --title required in non-interactive mode[/red]")
-            return
+            raise click.Abort()
         inv_title = title
         inv_type = investigation_type or "exploratory"
         inv_tags = [t.strip() for t in tags.split(",")] if tags else []
@@ -175,30 +171,29 @@ def new(
         hunts_input = Prompt.ask("   Related Hunts", default="")
         inv_related_hunts = [h.strip() for h in hunts_input.split(",")] if hunts_input else []
 
-    # Render investigation template
-    investigation_content = _render_investigation_template(
-        investigation_id=investigation_id,
-        title=inv_title,
-        investigator=investigator or "ATHF",
-        investigation_type=inv_type,
-        tags=inv_tags,
-        data_sources=inv_data_sources,
-        related_hunts=inv_related_hunts,
-    )
+    def render_content(investigation_id: str) -> str:
+        return _render_investigation_template(
+            investigation_id=investigation_id,
+            title=inv_title,
+            investigator=investigator or "ATHF",
+            investigation_type=inv_type,
+            tags=inv_tags,
+            data_sources=inv_data_sources,
+            related_hunts=inv_related_hunts,
+        )
 
-    # Write investigation file
-    investigation_file = investigations_dir / f"{investigation_id}.md"
-
-    # Validate path is within investigations directory (Python 3.8 compatible)
     try:
-        investigation_file.resolve().relative_to(investigations_dir.resolve())
+        investigations_dir.resolve().relative_to(Path("investigations").resolve())
     except (ValueError, OSError):
         console.print("[red]Error: Invalid investigation file path[/red]")
-        return
+        raise click.Abort()
 
-    with open(investigation_file, "w", encoding="utf-8") as f:
-        f.write(investigation_content)
+    investigation_id, investigation_file = create_investigation_file_atomic(
+        investigations_dir,
+        render_content,
+    )
 
+    console.print(f"[bold]Investigation ID:[/bold] {investigation_id}")
     console.print(f"\n[bold green]✅ Created {investigation_id}: {inv_title}[/bold green]")
 
     console.print("\n[bold]Next steps:[/bold]")

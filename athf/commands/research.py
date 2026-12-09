@@ -175,6 +175,7 @@ def new(
         content=markdown_content,
         frontmatter=frontmatter,
     )
+    output.research_id = file_path.stem
 
     # Display results
     if output_format == "json":
