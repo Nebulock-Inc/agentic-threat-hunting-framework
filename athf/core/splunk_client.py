@@ -6,7 +6,7 @@ Use this when MCP integration is not available or for programmatic access.
 
 import time
 from typing import Any, Dict, List, Optional
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit, urlunsplit
 
 import requests
 from requests.adapters import HTTPAdapter
@@ -33,9 +33,19 @@ class SplunkClient:
         # Normalize host URL
         if not host.startswith(("http://", "https://")):
             host = f"https://{host}"
-        if ":8089" not in host and not host.endswith(":8089"):
-            # Add default management port if not specified
-            host = host.rstrip("/") + ":8089"
+
+        parsed = urlsplit(host)
+        try:
+            port = parsed.port
+        except ValueError as exc:
+            raise ValueError(f"Invalid Splunk host URL: {host}") from exc
+        if not parsed.hostname:
+            raise ValueError(f"Invalid Splunk host URL: {host}")
+        if port is None:
+            # "https://host:" has an empty port; drop the dangling colon so the
+            # default is not appended as "host::8089".
+            parsed = parsed._replace(netloc=f"{parsed.netloc.rstrip(':')}:8089")
+            host = urlunsplit(parsed)
 
         self.base_url = host.rstrip("/")
         self.token = token
