@@ -3,10 +3,15 @@
 from unittest.mock import MagicMock, patch
 
 import pytest
-from click.testing import CliRunner
 
-from athf.commands.wazuh import wazuh
-from athf.core.wazuh_client import WazuhClient, create_client_from_env
+# The Wazuh integration depends on the optional 'requests' extra. The default CI
+# `test` job installs only [dev], so skip cleanly there; the [dev,all] job runs these.
+pytest.importorskip("requests")
+
+from click.testing import CliRunner  # noqa: E402
+
+from athf.commands.wazuh import wazuh  # noqa: E402
+from athf.core.wazuh_client import WazuhClient, create_client_from_env  # noqa: E402
 
 
 @pytest.mark.unit
