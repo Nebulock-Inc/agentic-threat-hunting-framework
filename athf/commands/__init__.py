@@ -15,6 +15,12 @@ try:
 except ImportError:
     splunk = None  # type: ignore[assignment]
 
+# Optional: Wazuh integration (requires requests package)
+try:
+    from athf.commands.wazuh import wazuh
+except ImportError:
+    wazuh = None  # type: ignore[assignment]
+
 __all__ = [
     "attack",
     "init",
@@ -25,4 +31,5 @@ __all__ = [
     "similar",
     "env",
     "splunk",
+    "wazuh",
 ]

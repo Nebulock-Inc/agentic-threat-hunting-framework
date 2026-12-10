@@ -73,6 +73,9 @@ similarity = [
 splunk = [
     "requests>=2.25.0",
 ]
+wazuh = [
+    "requests>=2.25.0",
+]
 # LLM providers (choose one or use litellm for all)
 # Ceiling <1.107.0 excludes the compromised release (credential-stealer + RCE
 # backdoor on any Python startup; see Socket advisory 2025). Never widen past it.
