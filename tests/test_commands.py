@@ -260,7 +260,7 @@ class TestHuntNewCommand:
 
         result = runner.invoke(hunt, ["new", "--technique", "T1003.001", "--non-interactive"])
 
-        assert result.exit_code == 0  # Click doesn't exit with error, just prints message
+        assert result.exit_code != 0
         assert "Error" in result.output or "required" in result.output.lower()
 
     def test_hunt_new_increments_id(self, runner, temp_workspace):

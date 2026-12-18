@@ -115,13 +115,16 @@ def register_research_tools(mcp: "FastMCP") -> None:  # type: ignore[name-define
             "research_id": output.research_id,
             "topic": output.topic,
             "mitre_techniques": output.mitre_techniques,
-            "status": "completed",
+            "status": "completed_with_errors" if result.warnings else "completed",
             "depth": depth,
             "duration_minutes": round(output.total_duration_ms / 60000, 1),
             "linked_hunts": [],
             "web_searches": output.web_searches_performed,
             "llm_calls": output.llm_calls,
+            "llm_failures": result.metadata.get("llm_failures", 0),
             "total_cost_usd": output.total_cost_usd,
+            "data_source_availability": output.data_source_availability,
+            "estimated_hunt_complexity": output.estimated_hunt_complexity,
         }
         file_path = manager.create_research_file(
             research_id=output.research_id,
@@ -129,6 +132,7 @@ def register_research_tools(mcp: "FastMCP") -> None:  # type: ignore[name-define
             content=markdown_content,
             frontmatter=frontmatter,
         )
+        output.research_id = file_path.stem
 
         return _json_result({
             "research_id": output.research_id,
@@ -136,6 +140,7 @@ def register_research_tools(mcp: "FastMCP") -> None:  # type: ignore[name-define
             "file_path": str(file_path),
             "duration_seconds": round(output.total_duration_ms / 1000, 1),
             "cost_usd": output.total_cost_usd,
+            "warnings": result.warnings,
             "system_research": {
                 "summary": output.system_research.summary,
                 "key_findings": output.system_research.key_findings,

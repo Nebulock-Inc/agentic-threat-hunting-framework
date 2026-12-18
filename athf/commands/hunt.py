@@ -269,11 +269,7 @@ def new(
 
     hunt_prefix = config.get("hunt_prefix", "H-")
 
-    # Get next hunt ID
     manager = HuntManager()
-    hunt_id = manager.get_next_hunt_id(prefix=hunt_prefix)
-
-    console.print(f"[bold]Hunt ID:[/bold] {hunt_id}")
 
     # Validate research document if provided
     if research:
@@ -281,7 +277,7 @@ def new(
         if not validate_research_id(research):
             console.print(f"[red]Error: Invalid research ID format: {research}[/red]")
             console.print("[yellow]Expected format: R-0001[/yellow]")
-            return
+            raise click.Abort()
 
         research_file = Path("research") / f"{research}.md"
 
@@ -290,7 +286,7 @@ def new(
             research_file.resolve().relative_to(Path("research").resolve())
         except (ValueError, OSError):
             console.print("[red]Error: Invalid research path[/red]")
-            return
+            raise click.Abort()
 
         if not research_file.exists():
             console.print(f"[yellow]Warning: Research document {research} not found at {research_file}[/yellow]")
@@ -300,7 +296,7 @@ def new(
     if non_interactive:
         if not title:
             console.print("[red]Error: --title required in non-interactive mode[/red]")
-            return
+            raise click.Abort()
         hunt_title = title
         hunt_technique = technique or "T1005"
         if tactic:
@@ -381,9 +377,8 @@ def new(
 
     hunt_hunter = hunter or config.get("hunter") or UNFILLED_HUNTER
 
-    # Render template
-    try:
-        hunt_content = render_hunt_template(
+    def render_content(hunt_id: str) -> str:
+        return render_hunt_template(
             hunt_id=hunt_id,
             title=hunt_title,
             technique=hunt_technique,
@@ -403,25 +398,27 @@ def new(
             technology_domain=technology_domain,
             data_sources_available=data_sources_available,
         )
+
+    # Atomically allocate and create the hunt. ID discovery alone is not a
+    # reservation: another agent may create the same ID between scan and write.
+    # create_hunt_file_atomic rejects a config hunt_prefix that could leave
+    # hunt_dir (e.g. "../"), so the containment check lives at the one place
+    # every hunt creator goes through.
+    hunt_dir = get_hunt_directory(is_test=test)
+    try:
+        hunt_id, hunt_file = manager.create_hunt_file_atomic(
+            directory=hunt_dir,
+            content_factory=render_content,
+            prefix=hunt_prefix,
+        )
     except TemplateSecurityError as exc:
         console.print(f"Error: {exc}", style="red", markup=False)
         raise SystemExit(1) from exc
+    except (ValueError, TimeoutError, RuntimeError) as exc:
+        console.print(f"Error: {exc}", style="red", markup=False)
+        raise SystemExit(1) from exc
 
-    # Write hunt file using hierarchical directory structure
-    hunt_dir = get_hunt_directory(is_test=test)
-    hunt_dir.mkdir(parents=True, exist_ok=True)
-    hunt_file = hunt_dir / f"{hunt_id}.md"
-
-    # Validate path is within hunts directory (Python 3.8 compatible)
-    try:
-        hunt_file.resolve().relative_to(Path("hunts").resolve())
-    except (ValueError, OSError):
-        console.print("[red]Error: Invalid hunt file path[/red]")
-        return
-
-    with open(hunt_file, "w", encoding="utf-8") as f:
-        f.write(hunt_content)
-
+    console.print(f"[bold]Hunt ID:[/bold] {hunt_id}")
     console.print(f"\n[bold green]✅ Created {hunt_id}: {hunt_title}[/bold green]")
 
     unset_metrics = [
@@ -1514,6 +1511,15 @@ def metrics(
     if compare and not period:
         raise click.UsageError("--compare requires --period")
 
+    from datetime import datetime
+
+    from athf.core.hunt_guards import (
+        analyze_hunt_statuses,
+        check_period_compatibility,
+        parse_user_date,
+        suggest_date_range,
+        validate_date_range,
+    )
     from athf.core.hunt_metrics import calculate_metrics, format_metrics, format_quarterly_scorecard
     from athf.core.hunt_metrics_enhanced import (
         calculate_year_at_glance,
@@ -1525,14 +1531,6 @@ def metrics(
         format_year_as_csv,
         format_year_at_glance,
     )
-    from athf.core.hunt_guards import (
-        parse_user_date,
-        validate_date_range,
-        check_period_compatibility,
-        suggest_date_range,
-        analyze_hunt_statuses,
-    )
-    from datetime import datetime
 
     hunt_dir = _resolve_metrics_hunt_dir()
 

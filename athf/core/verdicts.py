@@ -100,7 +100,7 @@ _MIN_SUBSTANTIVE_LEN = 12
 # Characters that carry no meaning but move a string's first word out of reach of
 # an anchored pattern. A zero-width space in front of "see telemetry above" bought
 # a pass; twelve of the measured misses were nothing but a lead-in like this.
-_ZERO_WIDTH = re.compile(r"[​-‏⁠﻿]")
+_ZERO_WIDTH = re.compile(r"[\u200b-\u200f\u2060\ufeff]")
 _LEAD_IN = re.compile(r"^(?:\d+[.)]\s*|[\W_])+")
 
 # The closing half of a wrapper. `_same as above_` kept its underscore glued to

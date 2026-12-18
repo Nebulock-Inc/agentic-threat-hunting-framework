@@ -8,7 +8,7 @@ Investigation parser is simpler than hunt parser:
 
 import re
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import yaml
 
@@ -236,19 +236,56 @@ def get_next_investigation_id(investigations_dir: Path) -> str:
     Returns:
         Next investigation ID (e.g., "I-0001", "I-0042")
     """
-    investigations = get_all_investigations(investigations_dir)
+    investigations_dir = Path(investigations_dir)
 
-    if not investigations:
-        return "I-0001"
-
-    # Extract numeric IDs and find max
+    # Include filenames even when their contents are not parseable yet. An
+    # exclusive creator makes the filename visible before its write finishes.
     max_id = 0
-    for investigation in investigations:
-        investigation_id = investigation.get("investigation_id", "")
-        match = re.match(r"^I-(\d{4})$", investigation_id)
+    for file_path in investigations_dir.rglob("I-*.md"):
+        match = re.match(r"^I-(\d{4})$", file_path.stem)
         if match:
-            id_num = int(match.group(1))
-            max_id = max(max_id, id_num)
+            max_id = max(max_id, int(match.group(1)))
+        # Also support legacy files whose frontmatter ID differs from the
+        # filename, without logging expected parse failures for files another
+        # process is still writing.
+        try:
+            investigation = parse_investigation_file(file_path)
+        except Exception:
+            continue
+        investigation_id = investigation.get("investigation_id", "")
+        if isinstance(investigation_id, str):
+            frontmatter_match = re.match(r"^I-(\d{4})$", investigation_id)
+            if frontmatter_match:
+                max_id = max(max_id, int(frontmatter_match.group(1)))
 
     # Return next ID with zero-padding
     return f"I-{max_id + 1:04d}"
+
+
+def create_investigation_file_atomic(
+    investigations_dir: Path,
+    content_factory: Callable[[str], str],
+    max_attempts: int = 50,
+) -> Tuple[str, Path]:
+    """Allocate an investigation ID and exclusively create its file."""
+    investigations_dir = Path(investigations_dir)
+    investigations_dir.mkdir(parents=True, exist_ok=True)
+
+    for _ in range(max_attempts):
+        investigation_id = get_next_investigation_id(investigations_dir)
+        investigation_file = investigations_dir / f"{investigation_id}.md"
+        content = content_factory(investigation_id)
+        try:
+            handle = open(investigation_file, "x", encoding="utf-8")
+        except FileExistsError:
+            continue
+        # Only a file this call created may be removed on a failed write.
+        try:
+            with handle:
+                handle.write(content)
+        except BaseException:
+            investigation_file.unlink(missing_ok=True)
+            raise
+        return investigation_id, investigation_file
+
+    raise RuntimeError(f"Could not allocate a unique investigation ID after {max_attempts} attempts")
