@@ -189,8 +189,8 @@ def _find_similar_hunts(
     sessions_dir = Path("sessions")
 
     # Extract hunt content and metadata, fold sessions in
-    hunt_data = []
-    session_data = []
+    hunt_data: List[Dict[str, Any]] = []
+    session_data: List[Dict[str, Any]] = []
     for hunt_file in hunt_files:
         hunt_id = hunt_file.stem
 
