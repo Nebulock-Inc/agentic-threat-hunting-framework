@@ -10,7 +10,7 @@ from rich.console import Console
 load_dotenv()
 
 from athf.__version__ import __version__  # noqa: E402
-from athf.commands import attack, context, env, hunt, init, investigate, research, similar, splunk  # noqa: E402
+from athf.commands import attack, context, env, hunt, init, investigate, research, similar, splunk, wazuh  # noqa: E402
 from athf.commands.agent import agent  # noqa: E402
 from athf.commands.mcp import mcp  # noqa: E402
 from athf.commands.metrics import metrics  # noqa: E402
@@ -109,6 +109,9 @@ cli.add_command(metrics)
 if splunk is not None:
     cli.add_command(splunk)
 
+if wazuh is not None:
+    cli.add_command(wazuh)
+
 # Load and register plugins
 PluginRegistry.load_plugins()
 for name, cmd in PluginRegistry._commands.items():
@@ -159,6 +162,7 @@ def main() -> None:
     # the banner only fires under ``athf detect``, never under ``adef detect``.
     # Removed in athf v-next when ``athf detect`` is dropped.
     import os
+
     os.environ["ATHF_INVOKED"] = "1"
     cli()
 

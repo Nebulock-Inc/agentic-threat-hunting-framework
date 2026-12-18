@@ -78,6 +78,23 @@ Official Splunk MCP Server for AI-powered query execution. Best for:
 
 Once you complete either integration, you'll understand how to extend ATHF with any security tool.
 
+### Also available: Wazuh (OpenSearch) Native API
+
+ATHF ships a native integration for the **Wazuh indexer**, mirroring the Splunk
+native API above. Install with `pip install "agentic-threat-hunting-framework[wazuh]"`,
+then use `athf wazuh test | indexes | search`. It connects with a read-only
+indexer account and uses `query_string` (Lucene) syntax.
+
+**[Start with the Wazuh quickstart →](quickstart/wazuh.md)**
+
+```bash
+export WAZUH_HOST="wazuh.example.com"
+export WAZUH_USER="hunt-ro"
+export WAZUH_PASSWORD="your-password-here"
+athf wazuh test
+athf wazuh search 'rule.level:>=12'
+```
+
 ## Quick Example
 
 ### Without MCP Integration (Level 2)
