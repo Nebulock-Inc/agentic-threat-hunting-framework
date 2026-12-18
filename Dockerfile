@@ -1,7 +1,7 @@
 # Agentic Threat Hunting Framework - Test Container
 # Purpose: Clean isolated environment for testing ATHF CLI
 
-FROM python:3.11-slim
+FROM public.ecr.aws/docker/library/python:3.11-slim
 
 # Set working directory
 WORKDIR /app

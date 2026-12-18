@@ -1,7 +1,7 @@
 # Sandboxed worker for the ATHF automation loop.
 # Build with `bun run sandbox:setup`, which pins CLAUDE_CODE_VERSION and
 # builds from a `git archive` of tracked files only (no .env, no .venv).
-FROM node:20-bookworm-slim
+FROM public.ecr.aws/docker/library/node:20-bookworm-slim
 
 ARG CLAUDE_CODE_VERSION
 RUN test -n "$CLAUDE_CODE_VERSION" || (echo "CLAUDE_CODE_VERSION build arg is required" >&2; exit 1)
